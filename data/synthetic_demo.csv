@@ -1,0 +1,31 @@
+project_id,work_name,project_type,district,locality,sanctioned_amount,expenditure,start_date,completion_date,status,source_name,is_synthetic
+MPLAD-2023-001,Construction of Community Hall in Rampur,Community Halls,Varanasi,Rampur,25.00,24.50,2023-01-10,2023-08-15,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-002,Construction of Community Hall in Shivpur,Community Halls,Varanasi,Shivpur,25.00,24.80,2023-02-01,2023-09-10,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-003,Construction of Community Hall in Harhua,Community Halls,Varanasi,Harhua,26.00,25.20,2023-03-05,2023-10-20,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-004,Construction of Community Hall in Cholapur,Community Halls,Varanasi,Cholapur,24.00,23.90,2023-01-15,2023-08-01,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-005,Construction of Community Hall in Kashi,Community Halls,Varanasi,Kashi,25.00,185.00,2023-04-10,2023-11-25,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-006,Installation of Solar Street Lights Ward 12,Energy & Lighting,Lucknow,Ward 12,10.00,9.80,2023-05-01,2023-06-15,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-007,Installation of Solar Street Lights Ward 14,Energy & Lighting,Lucknow,Ward 14,10.00,9.75,2023-05-10,2023-06-25,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-008,Installation of Solar Street Lights Ward 18,Energy & Lighting,Lucknow,Ward 18,10.00,9.90,2023-06-01,2023-07-20,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-009,Installation of Solar Street Lights Ward 22,Energy & Lighting,Lucknow,Ward 22,10.00,0.50,2023-06-15,2023-07-30,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-010,Deep Tube Well and Handpump Boring at Majhra,Drinking Water,Kanpur,Majhra,5.00,4.85,2023-01-12,2023-02-15,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-011,Deep Tube Well and Handpump Boring at Kalyanpur,Drinking Water,Kanpur,Kalyanpur,5.00,4.90,2023-01-20,2023-02-28,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-012,Deep Tube Well and Handpump Boring at Bithoor,Drinking Water,Kanpur,Bithoor,5.00,4.80,2023-02-05,2023-03-10,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-013,Deep Tube Well and Handpump Boring at Chaubepur,Drinking Water,Kanpur,Chaubepur,5.00,4.95,2023-03-01,2023-04-05,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-014,Construction of CC Road from Main Gate to Primary School,Roads & Bridges,Gorakhpur,Pipraich,15.00,14.60,2023-02-10,2023-05-20,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-015,Construction of CC Road from Main Gate to Primary School,Roads & Bridges,Gorakhpur,Pipraich,15.00,14.60,2023-02-10,2023-05-20,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-016,Const of CC road from Main gate to Primary school,Roads & Bridges,Gorakhpur,Pipraich,15.00,14.60,2023-02-18,2023-05-28,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-017,Laying of Interlocking Paver Blocks in Panchayat Bhawan,Roads & Bridges,Gorakhpur,Sahjanwa,12.00,11.80,2023-03-01,2023-04-15,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-018,Laying of Interlocking Paver Blocks in Panchayat Bhawan Campus,Roads & Bridges,Gorakhpur,Sahjanwa,12.00,11.75,2023-03-10,2023-04-25,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-019,Boundary Wall Construction for Govt Girls Inter College,Education,Prayagraj,Naini,20.00,19.40,2023-04-01,2022-12-15,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-020,Procurement of Digital Smart Classroom Equipment,Education,Prayagraj,Civil Lines,18.00,17.80,2023-01-15,2023-01-16,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-021,Construction of Drain and Culvert at Subhash Nagar,Health & Sanitation,Bareilly,Subhash Nagar,8.00,7.90,2017-01-10,2023-09-15,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-022,Construction of Additional Classroom at Primary School,Education,Bareilly,Faridpur,14.00,13.70,2023-03-10,,In Progress,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-023,Renovation of Primary Health Centre Ward 3,Health & Sanitation,Varanasi,Ward 3,30.00,29.10,2023-05-01,2023-11-15,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-024,Renovation of Primary Health Centre Ward 5,Health & Sanitation,Varanasi,Ward 5,30.00,28.90,2023-05-15,2023-11-30,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-025,Renovation of Primary Health Centre Ward 7,Health & Sanitation,Varanasi,Ward 7,30.00,29.50,2023-06-01,2023-12-10,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-026,Renovation of Primary Health Centre Ward 9,Health & Sanitation,Varanasi,Ward 9,30.00,29.20,2023-06-15,2023-12-20,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-027,Renovation of Primary Health Centre Ward 11,Health & Sanitation,Varanasi,Ward 11,30.00,29.40,2023-07-01,2024-01-15,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-028,Installation of Submersible Pump at Chitaipur,Drinking Water,Varanasi,Chitaipur,6.00,5.85,2023-04-12,2023-05-15,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-029,Installation of Submersible Pump at Rohania,Drinking Water,Varanasi,Rohania,6.00,5.90,2023-04-20,2023-05-25,Completed,SYNTHETIC_DEMO_BENCHMARK,True
+MPLAD-2023-030,Installation of Submersible Pump at Manduadih,Drinking Water,Varanasi,Manduadih,6.00,5.80,2023-05-02,2023-06-05,Completed,SYNTHETIC_DEMO_BENCHMARK,True

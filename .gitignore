@@ -1,0 +1,36 @@
+# Python virtual environments
+.venv/
+env/
+venv/
+ENV/
+
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Streamlit local credentials & settings
+.streamlit/secrets.toml
+
+# OS generated files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Environment variables & local secrets
+.env
+.env.local
+*.pem
+*.key
+
+# Data directories (ignore raw/private data, preserve synthetic demo and structure)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+
+# IDE & Editor folders
+.vscode/
+.idea/
+*.swp

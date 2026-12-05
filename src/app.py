@@ -4,6 +4,7 @@ Main Streamlit Application Dashboard - Portfolio Overview.
 """
 
 from __future__ import annotations
+import base64
 import io
 import sys
 from pathlib import Path
@@ -18,6 +19,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from src.data_loader import load_csv_data, validate_objective_columns, DataIngestionError, MAX_UPLOAD_BYTES
+from src.auth import authenticate_user, is_auth_configured
 from src.data_cleaning import clean_and_validate_data
 from src.features import compute_derived_features
 from src.cost_checks import detect_cost_anomalies
@@ -51,9 +53,37 @@ st.set_page_config(
 # Inject custom dark navy theme
 inject_custom_theme()
 
-# Authentication state (Demo Evaluation Mode)
+_NEUTRAL_SHIELD_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76 76" width="76" height="76" fill="none">
+  <defs>
+    <linearGradient id="mpladShieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1D4ED8"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+  </defs>
+  <path d="M38 6 L66 17 V37 C66 53 53.5 64.5 38 70 C22.5 64.5 10 53 10 37 V17 Z"
+        fill="url(#mpladShieldGrad)" fill-opacity="0.22" stroke="#38BDF8" stroke-width="2.5"/>
+  <path d="M38 12 L60 20.8 V36.8 C60 49.6 50 58.8 38 63.4 C26 58.8 16 49.6 16 36.8 V20.8 Z"
+        fill="#0E172F" fill-opacity="0.88" stroke="#FFFFFF" stroke-opacity="0.75" stroke-width="1.4"/>
+  <rect x="24" y="38" width="6" height="12" rx="1.5" fill="#38BDF8"/>
+  <rect x="35" y="30" width="6" height="20" rx="1.5" fill="#FFFFFF"/>
+  <rect x="46" y="24" width="6" height="26" rx="1.5" fill="#38BDF8"/>
+  <path d="M24 32 L36 25 L49 19" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="49" cy="19" r="2.2" fill="#FFFFFF"/>
+</svg>"""
+
+
+# Authentication state (enforced via Streamlit Secrets)
 if "authenticated" not in st.session_state:
     st.session_state["authenticated"] = False
+
+
+def _build_csv_template_bytes() -> bytes:
+    """Builds a minimal CSV upload template aligned with canonical MPLADS fields."""
+    template_csv = (
+        "project_id,work_name,project_type,district,locality,sanctioned_amount,expenditure,start_date,completion_date,status\n"
+        "SAMPLE-001,Sample Community Hall Work,Community Halls,Sample District,Ward 1,25.00,24.50,2024-01-10,2024-06-15,Completed\n"
+    )
+    return template_csv.encode("utf-8")
 
 
 class _NamedBytesIO(io.BytesIO):
@@ -99,17 +129,17 @@ def process_pipeline(
 
 
 # ==========================================
-# DEMO LOGIN SCREEN (Screen 1 Mockup Match)
+# LOGIN SCREEN (Streamlit Secrets Auth)
 # ==========================================
 if not st.session_state.get("authenticated", False):
-    # Load background and emblem assets
+    # Load background backdrop and neutral shield-and-analytics icon
     p_b64 = get_asset_b64("src/assets/parliament.jpg")
-    e_b64 = get_asset_b64("src/assets/emblem_of_india.svg")
+    shield_b64 = base64.b64encode(_NEUTRAL_SHIELD_SVG.encode("utf-8")).decode("ascii")
     inject_login_page_css(p_b64)
 
     # Screen indicator matching reference mockup
     st.markdown(
-        '<div style="font-size: 1.25rem; font-weight: 700; color: #FFFFFF; margin-bottom: 22px;">1. Demo Evaluation Login</div>',
+        '<div style="font-size: 1.25rem; font-weight: 700; color: #FFFFFF; margin-bottom: 22px;">Secure Sign In</div>',
         unsafe_allow_html=True,
     )
 
@@ -117,9 +147,9 @@ if not st.session_state.get("authenticated", False):
 
     with col_hero:
         emblem_tag = (
-            f'<img src="data:image/svg+xml;base64,{e_b64}" style="width: 76px; height: auto; filter: brightness(0) invert(1) drop-shadow(0 0 10px rgba(56, 189, 248, 0.75));" alt="Emblem of India" />'
-            if e_b64
-            else '<div style="font-size: 3.2rem;">🏛️</div>'
+            f'<img src="data:image/svg+xml;base64,{shield_b64}" '
+            'style="width: 76px; height: auto; filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.55));" '
+            'alt="MPLAD-Insight Analytics Shield" />'
         )
 
         bg_style = (
@@ -145,56 +175,57 @@ Transparency &bull; Accountability &bull; Better Governance
     with col_login:
         st.markdown(
             """<div style="text-align: center; margin-top: 15px; margin-bottom: 24px;">
-<h2 style="font-size: 1.85rem; font-weight: 700; color: #FFFFFF; margin: 0 0 6px 0;">Demo Access</h2>
-<div style="color: #94A3B8; font-size: 0.92rem;">Demo Evaluation Login (No real authentication)</div>
+<h2 style="font-size: 1.85rem; font-weight: 700; color: #FFFFFF; margin: 0 0 6px 0;">Welcome to MPLAD-Insight</h2>
+<div style="color: #94A3B8; font-size: 0.92rem;">Sign in to access the analytics dashboard</div>
 </div>""",
             unsafe_allow_html=True,
         )
 
+        auth_ready = is_auth_configured()
+        if not auth_ready:
+            st.warning(
+                "🔒 Authentication is not configured. Add hashed credentials under `[auth.users]` in Streamlit Secrets before signing in."
+            )
+
         login_username = st.text_input(
-            "Display Name (Demo)",
+            "Username",
             value="",
             max_chars=50,
-            placeholder="👤   Display Name (optional)",
+            placeholder="👤   Username",
             label_visibility="collapsed",
             key="demo_login_user",
         )
         login_password = st.text_input(
-            "Demo Passcode (Optional)",
+            "Password",
             value="",
-            max_chars=50,
+            max_chars=128,
             type="password",
-            placeholder="🔒   Demo Passcode (not checked)",
+            placeholder="🔒   Password",
             label_visibility="collapsed",
             key="demo_login_pwd",
         )
 
         st.markdown("<div style='height: 4px;'></div>", unsafe_allow_html=True)
-        if st.button("Demo Login", use_container_width=True, type="primary", key="btn_login"):
-            clear_audit_session_state(preserve_auth=False)
-            st.session_state["authenticated"] = True
-            st.session_state["username"] = login_username.strip()[:50] or "Demo Auditor"
-            st.rerun()
+        if st.button("Sign In", use_container_width=True, type="primary", key="btn_login"):
+            ok, result = authenticate_user(login_username, login_password)
+            if ok:
+                clear_audit_session_state(preserve_auth=False)
+                st.session_state["authenticated"] = True
+                st.session_state["username"] = result
+                st.rerun()
+            else:
+                st.error(f"⚠️ {result}")
 
         st.markdown(
-            """<div class="login-divider">
-<div class="divider-line"></div>
-<span class="divider-text">or</span>
-<div class="divider-line"></div>
-</div>""",
+            '<div style="text-align: center; color: #94A3B8; font-size: 0.84rem; margin-top: 12px;">New user? Contact the administrator for access.</div>',
             unsafe_allow_html=True,
         )
 
-        if st.button("🛡️ Demo Admin Login", use_container_width=True, key="btn_admin_login"):
-            clear_audit_session_state(preserve_auth=False)
-            st.session_state["authenticated"] = True
-            st.session_state["username"] = "Demo Admin Auditor"
-            st.rerun()
-
         st.markdown(
-            """<div class="demo-login-notice">
-<strong style="color: #38BDF8;">ℹ️ Demo Evaluation Authentication</strong><br>
-No real credentials or external identity provider are configured. Use <strong>Demo Login</strong> or <strong>Demo Admin Login</strong> to explore the screening workspace locally.
+            """<div class="demo-login-notice" style="margin-top: 14px;">
+<strong style="color: #38BDF8;">🎓 Academic Project Disclaimer</strong><br>
+MPLAD-Insight is a third-year CSE academic mini project and is not an official government portal.
+Detected anomalies indicate statistical or heuristic patterns for review and do not prove fraud or corruption.
 </div>""",
             unsafe_allow_html=True,
         )
@@ -215,11 +246,11 @@ if "contamination_rate" not in st.session_state:
     st.session_state["contamination_rate"] = 0.10
 
 with st.sidebar:
-    current_user = safe_html(st.session_state.get("username"), "Demo Auditor")
+    current_user = safe_html(st.session_state.get("username"), "Auditor")
     st.markdown(
         f"""
         <div style="background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.2); border-radius: 6px; padding: 6px 10px; margin-top: 8px; margin-bottom: 14px; font-size: 0.82rem; color: #38BDF8; display: flex; align-items: center; justify-content: space-between;">
-            <span>👤 Demo User: <strong>{current_user}</strong></span>
+            <span>👤 Signed in as: <strong>{current_user}</strong></span>
         </div>
         """,
         unsafe_allow_html=True,
@@ -239,19 +270,33 @@ with st.sidebar:
     uploaded_file = None
     is_synthetic = True
     if data_source_mode == "Upload Custom CSV":
+        st.download_button(
+            label="📥 Download CSV Template",
+            data=_build_csv_template_bytes(),
+            file_name="mplad_insight_template.csv",
+            mime="text/csv",
+            use_container_width=True,
+            key="sidebar_download_template",
+        )
         uploaded_file = st.file_uploader("Upload MPLADS CSV File", type=["csv"], key="sidebar_csv_uploader")
         if uploaded_file is not None:
-            raw_bytes = uploaded_file.getvalue()
             safe_upload_name = Path(str(uploaded_file.name).replace("\\", "/")).name or "upload.csv"
+            declared_size = getattr(uploaded_file, "size", None)
             if not safe_upload_name.lower().endswith(".csv"):
                 st.error("⚠️ Only .csv files are permitted.")
-            elif len(raw_bytes) == 0:
+            elif declared_size == 0:
                 st.error("⚠️ Uploaded CSV file is empty (0 bytes).")
-            elif len(raw_bytes) > MAX_UPLOAD_BYTES:
+            elif isinstance(declared_size, int) and declared_size > MAX_UPLOAD_BYTES:
                 st.error("⚠️ Uploaded CSV exceeds the 25 MB safety limit.")
             else:
-                st.session_state["uploaded_csv_bytes"] = raw_bytes
-                st.session_state["uploaded_csv_name"] = safe_upload_name
+                raw_bytes = uploaded_file.getvalue()
+                if len(raw_bytes) == 0:
+                    st.error("⚠️ Uploaded CSV file is empty (0 bytes).")
+                elif len(raw_bytes) > MAX_UPLOAD_BYTES:
+                    st.error("⚠️ Uploaded CSV exceeds the 25 MB safety limit.")
+                else:
+                    st.session_state["uploaded_csv_bytes"] = raw_bytes
+                    st.session_state["uploaded_csv_name"] = safe_upload_name
         is_synthetic = st.checkbox(
             "Mark as Synthetic / Simulation Data",
             value=bool(st.session_state.get("uploaded_is_synthetic", False)),
@@ -278,7 +323,7 @@ with st.sidebar:
     st.session_state["contamination_rate"] = contamination_rate
 
     st.markdown("---")
-    if st.button("🔒 Sign Out (Return to Demo Login)", use_container_width=True, key="btn_signout"):
+    if st.button("🔒 Sign Out", use_container_width=True, key="btn_signout"):
         clear_audit_session_state(preserve_auth=False)
         st.rerun()
 

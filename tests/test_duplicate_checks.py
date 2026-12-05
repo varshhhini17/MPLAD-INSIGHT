@@ -81,6 +81,59 @@ def test_similar_titles_in_different_localities_not_flagged():
     assert len(pairs) == 0
 
 
+def test_shared_boilerplate_prefix_different_landmarks_not_flagged():
+    df = pd.DataFrame([
+        {
+            "project_id": "B1",
+            "work_name": "Construction of Community Hall at Ward 14 (Subhash Marg #0279)",
+            "work_name_clean": "construction of community hall at ward 14 subhash marg 0279",
+            "project_type": "Community Halls",
+            "district": "Varanasi",
+            "locality": "Ward 14",
+            "expenditure": 25.4,
+        },
+        {
+            "project_id": "B2",
+            "work_name": "Construction of Community Hall at Ward 14 (Bus Stand #0119)",
+            "work_name_clean": "construction of community hall at ward 14 bus stand 0119",
+            "project_type": "Community Halls",
+            "district": "Varanasi",
+            "locality": "Ward 14",
+            "expenditure": 28.9,
+        },
+    ])
+    res, pairs = detect_duplicate_projects(df, fuzzy_threshold=0.75)
+    assert not res["is_duplicate_flag"].any()
+    assert len(pairs) == 0
+
+
+def test_paraphrased_abbreviated_duplicate_missing_locality_flagged():
+    df = pd.DataFrame([
+        {
+            "project_id": "F1",
+            "work_name": "Construction of Community Hall near Temple Road Block 16",
+            "work_name_clean": "construction of community hall near temple road block 16",
+            "project_type": "Community Halls",
+            "district": "Varanasi",
+            "locality": "Rampur",
+            "expenditure": 25.0,
+        },
+        {
+            "project_id": "F2",
+            "work_name": "Community Bhawan Construction Temple Marg Blk 16",
+            "work_name_clean": "community bhawan construction temple marg blk 16",
+            "project_type": "Community Halls",
+            "district": "Varanasi",
+            "locality": "",
+            "expenditure": 26.75,
+        },
+    ])
+    res, pairs = detect_duplicate_projects(df, fuzzy_threshold=0.75)
+    assert res["is_duplicate_flag"].all()
+    assert len(pairs) == 1
+    assert pairs[0]["match_type"] == "POTENTIAL_MATCH"
+
+
 def test_description_similarity_alone_across_districts_not_flagged():
     df = pd.DataFrame([
         {
@@ -103,3 +156,56 @@ def test_description_similarity_alone_across_districts_not_flagged():
     res, pairs = detect_duplicate_projects(df, fuzzy_threshold=0.75)
     assert not res["is_duplicate_flag"].any()
     assert len(pairs) == 0
+
+
+def test_shared_boilerplate_prefix_different_landmarks_not_flagged():
+    df = pd.DataFrame([
+        {
+            "project_id": "B1",
+            "work_name": "Construction of Community Hall at Ward 14 (Subhash Marg #0279)",
+            "work_name_clean": "construction of community hall at ward 14 subhash marg 0279",
+            "project_type": "Community Halls",
+            "district": "Varanasi",
+            "locality": "Ward 14",
+            "expenditure": 25.4,
+        },
+        {
+            "project_id": "B2",
+            "work_name": "Construction of Community Hall at Ward 14 (Bus Stand #0119)",
+            "work_name_clean": "construction of community hall at ward 14 bus stand 0119",
+            "project_type": "Community Halls",
+            "district": "Varanasi",
+            "locality": "Ward 14",
+            "expenditure": 28.9,
+        },
+    ])
+    res, pairs = detect_duplicate_projects(df, fuzzy_threshold=0.75)
+    assert not res["is_duplicate_flag"].any()
+    assert len(pairs) == 0
+
+
+def test_paraphrased_abbreviated_duplicate_missing_locality_flagged():
+    df = pd.DataFrame([
+        {
+            "project_id": "F1",
+            "work_name": "Construction of Community Hall near Temple Road Block 16",
+            "work_name_clean": "construction of community hall near temple road block 16",
+            "project_type": "Community Halls",
+            "district": "Varanasi",
+            "locality": "Rampur",
+            "expenditure": 25.0,
+        },
+        {
+            "project_id": "F2",
+            "work_name": "Community Bhawan Construction Temple Marg Blk 16",
+            "work_name_clean": "community bhawan construction temple marg blk 16",
+            "project_type": "Community Halls",
+            "district": "Varanasi",
+            "locality": "",
+            "expenditure": 26.75,
+        },
+    ])
+    res, pairs = detect_duplicate_projects(df, fuzzy_threshold=0.75)
+    assert res["is_duplicate_flag"].all()
+    assert len(pairs) == 1
+    assert pairs[0]["match_type"] == "POTENTIAL_MATCH"

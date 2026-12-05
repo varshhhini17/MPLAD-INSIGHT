@@ -706,7 +706,7 @@ def render_child_sidebar_session(meta: dict | None) -> None:
         st.markdown(
             f"""
             <div style="background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.2); border-radius: 6px; padding: 6px 10px; margin-top: 8px; margin-bottom: 10px; font-size: 0.82rem; color: #38BDF8;">
-                👤 Demo User: <strong>{current_user}</strong>
+                👤 Signed in as: <strong>{current_user}</strong>
             </div>
             <div style="background: rgba(17, 26, 53, 0.7); border: 1px solid {COLOR_CARD_BORDER}; border-radius: 6px; padding: 8px 10px; margin-bottom: 12px; font-size: 0.79rem; color: #94A3B8; line-height: 1.4;">
                 <div>Dataset: <strong style="color: #F8FAFC;">{active_file}</strong></div>
@@ -716,7 +716,7 @@ def render_child_sidebar_session(meta: dict | None) -> None:
             """,
             unsafe_allow_html=True,
         )
-        if st.button("🔒 Sign Out (Return to Demo Login)", use_container_width=True, key="btn_child_signout"):
+        if st.button("🔒 Sign Out", use_container_width=True, key="btn_child_signout"):
             clear_audit_session_state(preserve_auth=False)
             st.rerun()
 
@@ -747,6 +747,10 @@ def render_bottom_banner(is_synthetic: bool = False, *args, **kwargs) -> None:
             </div>
             <div style="color: #94A3B8; font-size: 0.95rem; font-weight: 500;">
                 Smart. Transparent. Accountable.
+            </div>
+            <div style="color: #94A3B8; font-size: 0.78rem; margin-top: 8px; line-height: 1.4;">
+                🎓 Academic Project Notice: MPLAD-Insight is a student academic mini project and is NOT an official government portal.
+                Detected anomalies indicate statistical or heuristic screening patterns and do not prove fraud or corruption.
             </div>
             {synthetic_notice}
         </div>

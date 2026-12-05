@@ -136,3 +136,25 @@ def test_distinguish_sanctioned_amount_from_expenditure():
 
     assert cleaned_df.loc[1, "sanctioned_amount"] == 50.0
     assert pd.isna(cleaned_df.loc[1, "expenditure"])
+
+
+def test_explicit_indian_dd_mm_yyyy_and_dd_mmyyyy_date_parsing():
+    csv_content = StringIO(
+        "project_id,work_name,expenditure,start_date,completion_date\n"
+        "D1,Work Indian Slash,10.0,04/11/2023,12/12/2023\n"
+        "D2,Work Indian Dash,10.0,09-09-2022,06-12-2022\n"
+        "D3,Work Bad Calendar,10.0,31/02/2023,2023-13-45\n"
+    )
+    _, mapped_df, _ = load_csv_data(csv_content)
+    cleaned_df, qa = clean_and_validate_data(mapped_df)
+
+    # Ambiguous DD/MM/YYYY and DD-MM-YYYY resolve deterministically day-first (Nov 4, Dec 6)
+    assert cleaned_df.loc[0, "start_date_parsed"] == pd.Timestamp("2023-11-04")
+    assert cleaned_df.loc[0, "completion_date_parsed"] == pd.Timestamp("2023-12-12")
+    assert cleaned_df.loc[1, "start_date_parsed"] == pd.Timestamp("2022-09-09")
+    assert cleaned_df.loc[1, "completion_date_parsed"] == pd.Timestamp("2022-12-06")
+
+    # Invalid calendar dates remain NaT and are logged in QA
+    assert pd.isna(cleaned_df.loc[2, "start_date_parsed"])
+    assert pd.isna(cleaned_df.loc[2, "completion_date_parsed"])
+    assert qa["malformed_date_count"] == 2

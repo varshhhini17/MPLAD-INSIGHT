@@ -17,6 +17,41 @@ import pandas as pd
 
 _SITE_TOKEN_RE = re.compile(r"\b(?:ward|phase|stage|booth|part|zone)\s*[-#:]?\s*([a-z0-9]+)\b", re.IGNORECASE)
 
+_BOILERPLATE_TOKENS = {
+    "of", "in", "at", "to", "from", "for", "and", "the", "with", "under", "on", "by",
+    "near", "nr", "construction", "const", "renovation", "installation", "laying",
+    "widening", "repair", "extension", "setup", "procurement", "development",
+    "work", "works", "scheme", "project", "mplads",
+}
+
+_ABBREV_MAP = {
+    "const": "construction",
+    "nr": "near",
+    "rd": "road",
+    "marg": "road",
+    "blk": "block",
+    "bhavan": "bhawan",
+    "bhawan": "bhawan",
+    "govt": "government",
+    "sch": "school",
+    "hosp": "hospital",
+    "ctr": "centre",
+    "center": "centre",
+}
+
+
+def _extract_specific_profile(name_clean: str) -> Tuple[set[str], set[str], str]:
+    """
+    Extracts non-boilerplate content tokens, numeric site tags, and normalized
+    specific text after expanding common civic abbreviations.
+    """
+    raw_tokens = [_ABBREV_MAP.get(tok, tok) for tok in name_clean.split() if tok]
+    specific_list = [tok for tok in raw_tokens if tok not in _BOILERPLATE_TOKENS]
+    if not specific_list:
+        specific_list = raw_tokens
+    num_tokens = {tok.lstrip("0") or "0" for tok in specific_list if tok.isdigit()}
+    return set(specific_list), num_tokens, " ".join(specific_list)
+
 
 def string_similarity(a: str, b: str) -> float:
     """Computes normalized string similarity ratio between 0.0 and 1.0."""
@@ -175,16 +210,30 @@ def detect_duplicate_projects(
                 dist_b = _norm_location(row_b.get("district"))
                 loc_b = _norm_location(row_b.get("locality"))
                 exp_b = row_b.get("expenditure")
+                cat_a = _norm_location(row_a.get("project_type"))
+                cat_b = _norm_location(row_b.get("project_type"))
 
                 # Different known localities represent distinct physical project sites (e.g. Ward 12 vs Ward 14)
                 if loc_a and loc_b and loc_a != loc_b:
                     continue
                 if _has_conflicting_site_tokens(name_a, name_b):
                     continue
+                # Different project categories in the same district are unlikely duplicates
+                if cat_a and cat_b and cat_a != cat_b:
+                    continue
 
-                text_sim = string_similarity(name_a, name_b)
+                spec_a, nums_a, spec_str_a = _extract_specific_profile(name_a)
+                spec_b, nums_b, spec_str_b = _extract_specific_profile(name_b)
+                if nums_a and nums_b and nums_a != nums_b:
+                    continue
 
-                # Expenditure alignment
+                raw_text_sim = string_similarity(name_a, name_b)
+                spec_text_sim = string_similarity(spec_str_a, spec_str_b)
+                union_sz = len(spec_a | spec_b)
+                spec_jaccard = (len(spec_a & spec_b) / union_sz) if union_sz > 0 else raw_text_sim
+                text_sim = round((0.55 * spec_text_sim) + (0.45 * spec_jaccard), 4)
+
+                # Expenditure alignment (<= 10% tolerance for noisy entry)
                 exp_exact_match = False
                 exp_close_match = False
                 if pd.notna(exp_a) and pd.notna(exp_b):
@@ -192,7 +241,7 @@ def detect_duplicate_projects(
                     if abs(ea - eb) < 0.01:
                         exp_exact_match = True
                         exp_close_match = True
-                    elif max(ea, eb) > 0 and (abs(ea - eb) / max(ea, eb)) <= 0.05:
+                    elif max(ea, eb) > 0 and (abs(ea - eb) / max(ea, eb)) <= 0.10:
                         exp_close_match = True
 
                 # Check Exact Record Duplicate (Repeated dataset entry)
@@ -221,30 +270,36 @@ def detect_duplicate_projects(
                     _append_flag(res, idx_j, "EXACT_RECORD", evidence, id_a)
                     continue
 
-                # Potential Duplicate Work: must have corroborating location/cost signals beyond description alone
+                # Potential Duplicate Work: require specific landmark/token overlap plus location & cost alignment
                 dist_match = bool(dist_a and dist_a == dist_b)
                 loc_match = bool(loc_a and loc_a == loc_b)
 
-                has_corroboration = (dist_match and loc_match) or (
-                    dist_match and (not loc_a or not loc_b) and exp_close_match
-                )
+                has_corroboration = False
+                if dist_match and loc_match:
+                    has_corroboration = (exp_close_match and spec_jaccard >= 0.50) or (
+                        spec_jaccard >= 0.65 and spec_text_sim >= 0.78
+                    )
+                elif dist_match and (not loc_a or not loc_b):
+                    has_corroboration = exp_close_match and spec_jaccard >= 0.50
+
                 if not has_corroboration:
                     continue
 
                 composite_score = (
-                    (0.70 * text_sim)
+                    (0.70 * max(text_sim, raw_text_sim * 0.90))
                     + (0.15 if dist_match else 0.0)
                     + (0.10 if loc_match else 0.0)
                     + (0.05 if exp_close_match else 0.0)
                 )
                 composite_score = min(1.0, round(composite_score, 4))
 
-                if composite_score >= fuzzy_threshold and text_sim >= 0.65:
+                if composite_score >= fuzzy_threshold and text_sim >= 0.60:
                     evidence = (
-                        f"Potentially duplicate work (heuristic match score: {composite_score:.2f} / 1.00): description similarity {text_sim:.0%}, "
+                        f"Potentially duplicate work (heuristic match score: {composite_score:.2f} / 1.00): "
+                        f"specific-token overlap {spec_jaccard:.0%} (sequence {spec_text_sim:.0%}), "
                         f"{'same district' if dist_match else 'unspecified district'}, "
                         f"{'same locality' if loc_match else 'unspecified locality'}, "
-                        f"{'matching expenditure (≤5% diff)' if exp_close_match else 'differing expenditure'}."
+                        f"{'matching expenditure (≤10% diff)' if exp_close_match else 'differing expenditure'}."
                     )
                     candidate_pairs.append({
                         "id_a": id_a,

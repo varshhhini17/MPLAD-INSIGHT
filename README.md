@@ -36,10 +36,16 @@ mplad-insight/
 │   ├── raw/                          # Raw CSV snapshots
 │   ├── processed/                    # Processed outputs
 │   ├── synthetic_demo.csv            # 30-row synthetic benchmark dataset
-│   └── synthetic_ground_truth.csv    # Separate evaluation ground-truth labels (not fed to models)
+│   ├── synthetic_ground_truth.csv    # Separate evaluation ground-truth labels (30-row)
+│   ├── synthetic_extended_1000.csv   # 1,000-row extended synthetic benchmark dataset
+│   └── synthetic_extended_ground_truth.csv # Independent ground-truth scenario labels (1,000-row)
+├── reports/
+│   ├── extended_evaluation_results.csv  # Tabular multi-seed evaluation metrics
+│   └── extended_evaluation_report.md    # Extended comparative analysis & dataset methodology
 ├── src/
 │   ├── __init__.py
-│   ├── app.py                        # Main entrypoint: demo login, sidebar upload/controls, Portfolio Overview
+│   ├── app.py                        # Main entrypoint: Secrets auth, sidebar upload/template, Portfolio Overview
+│   ├── auth.py                       # Streamlit Secrets credential & PBKDF2-HMAC-SHA256 verification
 │   ├── ui_theme.py                   # Shared dark navy CSS, st.logo, dataset banner, readiness warnings
 │   ├── assets/                       # logo.svg, parliament.jpg, emblem_of_india.svg
 │   ├── data_loader.py                # CSV ingestion, leading-zero preservation, header mapping
@@ -51,7 +57,8 @@ mplad-insight/
 │   ├── anomaly_model.py              # O4 Isolation Forest detector
 │   ├── flag_aggregator.py            # Multi-objective flag aggregation & summary metrics
 │   ├── reporting.py                  # Export DataFrame & Markdown audit report generator
-│   ├── evaluate.py                   # Benchmark evaluation CLI (confusion matrix, precision, recall, F1)
+│   ├── generate_extended_dataset.py  # Reproducible 1,000-row synthetic benchmark generator
+│   ├── evaluate.py                   # Benchmark & multi-seed evaluation CLI (O1–O4 + combined)
 │   └── pages/                        # Canonical Streamlit multipage directory
 │       ├── 1_Project_Records.py      # Record search, filters & unified Quick Finding Inspector
 │       ├── 2_Cost_Analysis.py        # O1 cost distribution & top anomalies table
@@ -82,17 +89,30 @@ pip install -r requirements.txt
 .\.venv\Scripts\pytest -v
 ```
 
-### 3. Run Standalone Synthetic Benchmark Evaluation
+### 3. Run Standalone & Extended Benchmark Evaluations
 ```powershell
 .\.venv\Scripts\python.exe -m src.evaluate
+.\.venv\Scripts\python.exe -m src.evaluate --extended --save-reports
 ```
 
-### 4. Launch Local Streamlit Application
+### 4. Configure Streamlit Secrets (Required Before Login)
+Authentication is enforced via hashed passwords in Streamlit Secrets (`[auth.users]`). Generate a salted PBKDF2-HMAC-SHA256 hash using Python:
+```powershell
+.\.venv\Scripts\python.exe -c "from src.auth import hash_password; print(hash_password('YOUR_CHOSEN_PASSWORD'))"
+```
+Create `.streamlit/secrets.toml` locally (already excluded by `.gitignore`) or paste into **App Settings → Secrets** on Streamlit Community Cloud:
+```toml
+[auth.users]
+auditor = "pbkdf2_sha256$260000$<salt_hex>$<digest_hex>"
+```
+> **Fail-Closed Security**: If `[auth.users]` is missing or empty, sign-in remains locked and cannot be bypassed.
+
+### 5. Launch Local Streamlit Application
 ```powershell
 .\.venv\Scripts\streamlit run src/app.py
 ```
-- Uses a **Demo Login** flow (`Demo Login` or `Demo Admin Login`) with no external identity provider or stored credentials.
-- Switch between `Synthetic Demo Benchmark` (`data/synthetic_demo.csv`) and `Upload Custom CSV` in the Dashboard sidebar.
+- Sign in with your configured `[auth.users]` credentials.
+- Switch between `Synthetic Demo Benchmark` (`data/synthetic_demo.csv`) and `Upload Custom CSV` (including a downloadable `mplad_insight_template.csv` schema template) in the Dashboard sidebar.
 
 ---
 
@@ -111,11 +131,26 @@ Evaluated strictly against separate ground-truth labels in `data/synthetic_groun
 - **Phase 2 vs Phase 3 Improvement**: Eliminated **21 duplicate detection false positives** across distinct wards/localities (reducing O2 flagged records from `26/30` with `39` pairs down to `5/30` with `4` pairs, and total unique flagged records from `29/30` down to `10/30`).
 - **O4 Contamination Note**: Because `contamination=0.10` selects the top 10% (`3` of `30`) scores, 1 of the 4 extreme multivariate benchmark records is outside the 3-record cutoff (`Recall = 0.75`).
 
+### Extended 1,000-Record & Unseen Holdout Multi-Seed Benchmark
+
+Generated reproducibly via `src/generate_extended_dataset.py` (`166` scenario-assigned anomalies / `834` normal & hard-negative records across 8 states, 24 districts, and 6 work categories) and evaluated at `contamination=0.10`:
+
+| Module | Dev n=1,000 (Acc / Prec / Rec / F1) | Unseen Holdout Seeds 777, 888, 999 (F1 Mean ± Std) |
+| :--- | :---: | :---: |
+| **O1: Cost Anomalies** | `0.9850 / 0.9057 / 0.8276 / 0.8649` | `0.8792 ± 0.0086` |
+| **O2: Duplicate (Record-Level)** | `0.9960 / 0.9091 / 1.0000 / 0.9524` | `0.9841 ± 0.0224` |
+| **O3: Timeline Anomalies** | `0.9980 / 1.0000 / 0.9655 / 0.9825` | `0.9825 ± 0.0000` |
+| **O4: Isolation Forest** | `0.9500 / 0.6500 / 0.8125 / 0.7222` | `0.7629 ± 0.0262` |
+| **Combined System** | `0.9710 / 0.8827 / 0.9518 / 0.9159` | `0.9426 ± 0.0107` |
+
+- **Fixed Contamination Note**: `IsolationForest` flags the top `contamination` proportion (`10%` default) of records regardless of true anomaly prevalence; users can adjust the sidebar slider during exploratory review, and ground-truth prevalence is never hardcoded as a production threshold.
+- Detailed tables, confusion matrices, execution timings, FP/FN root-cause analysis, and public MPLADS portal investigation (`mplads.gov.in`, `data.gov.in`, `cag.gov.in`, `dataful.in`, `Vonter/india-mplads-works`) are saved in [reports/extended_evaluation_report.md](reports/extended_evaluation_report.md) and [reports/extended_evaluation_results.csv](reports/extended_evaluation_results.csv).
+
 ---
 
 ## Known Limitations & Disclaimers
 
-- **Demo Authentication Only**: The login page is a UI prototype gate and does not provide production authentication or role-based security.
+- **Academic Scope & Access Control**: Authentication uses administrator-configured Streamlit Secrets hashes (`[auth.users]`) suitable for a controlled academic evaluation deployment; multi-user database persistence and role-based access control (RBAC) are out of scope. MPLAD-Insight is a student academic mini project and is **not** an official government portal.
 - **Unlabeled Real Datasets**: Uploaded real MPLADS CSV files lack verified ground-truth labels; the app reports algorithmic screening findings rather than validated accuracy metrics.
 - **Optional Field Availability**: Public MPLADS exports frequently omit physical quantities, expected deadlines, or completion dates for ongoing works; missing-field readiness warnings are surfaced per objective without fabricating missing data.
 - **Non-Fraud Notice**: An anomaly flag, heuristic match score, or Isolation Forest priority rank does **not** prove corruption, fraud, or legal non-compliance; all flagged records require human administrative verification.

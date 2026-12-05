@@ -51,9 +51,115 @@ def test_isolation_forest_graceful_fallback():
     assert not res["is_ai_anomaly"].any()
 
 
+def test_ongoing_zero_spend_projects_not_penalized_as_ai_outliers():
+    rows = []
+    for i in range(18):
+        rows.append({
+            "project_id": f"C_{i}",
+            "status": "Completed",
+            "project_type": "Drinking Water",
+            "sanctioned_amount": 6.0,
+            "expenditure": 5.8 + (i % 3) * 0.2,
+            "start_date_parsed": pd.to_datetime("2023-01-01"),
+            "completion_date_parsed": pd.to_datetime("2023-02-15"),
+        })
+    # Legitimate ongoing / sanctioned works with 0.00 partial spend
+    rows.append({
+        "project_id": "ONGOING_ZERO_1",
+        "status": "Sanctioned",
+        "project_type": "Drinking Water",
+        "sanctioned_amount": 6.0,
+        "expenditure": 0.0,
+        "start_date_parsed": pd.to_datetime("2023-06-01"),
+        "completion_date_parsed": pd.NaT,
+    })
+    rows.append({
+        "project_id": "ONGOING_ZERO_2",
+        "status": "In Progress",
+        "project_type": "Drinking Water",
+        "sanctioned_amount": 6.0,
+        "expenditure": 0.0,
+        "start_date_parsed": pd.to_datetime("2023-06-10"),
+        "completion_date_parsed": pd.NaT,
+    })
+    # True completed extreme cost outlier
+    rows.append({
+        "project_id": "COMPLETED_EXTREME",
+        "status": "Completed",
+        "project_type": "Drinking Water",
+        "sanctioned_amount": 6.0,
+        "expenditure": 55.0,
+        "start_date_parsed": pd.to_datetime("2023-03-01"),
+        "completion_date_parsed": pd.to_datetime("2023-03-02"),
+    })
+
+    feat_df = compute_derived_features(pd.DataFrame(rows))
+    res, meta = run_isolation_forest_detection(feat_df, contamination=0.10, random_state=42)
+    assert meta["status"] == "ACTIVE"
+    extreme_row = res[res["project_id"] == "COMPLETED_EXTREME"].iloc[0]
+    ongoing_1 = res[res["project_id"] == "ONGOING_ZERO_1"].iloc[0]
+    ongoing_2 = res[res["project_id"] == "ONGOING_ZERO_2"].iloc[0]
+    assert bool(extreme_row["is_ai_anomaly"]) is True
+    assert not bool(ongoing_1["is_ai_anomaly"])
+    assert not bool(ongoing_2["is_ai_anomaly"])
+
+
 def test_isolation_forest_handles_all_nan_safely():
     df = pd.DataFrame([{"project_id": f"N_{i}", "expenditure": float("nan")} for i in range(12)])
     feat_df = compute_derived_features(df)
     res, meta = run_isolation_forest_detection(feat_df, min_samples=10)
     assert meta["status"] == "DISABLED"
     assert not res["is_ai_anomaly"].any()
+
+
+def test_ongoing_zero_spend_projects_not_penalized_as_ai_outliers():
+    rows = []
+    for i in range(18):
+        rows.append({
+            "project_id": f"C_{i}",
+            "status": "Completed",
+            "project_type": "Drinking Water",
+            "sanctioned_amount": 6.0,
+            "expenditure": 5.8 + (i % 3) * 0.2,
+            "start_date_parsed": pd.to_datetime("2023-01-01"),
+            "completion_date_parsed": pd.to_datetime("2023-02-15"),
+        })
+    # Legitimate ongoing / sanctioned works with 0.00 partial spend
+    rows.append({
+        "project_id": "ONGOING_ZERO_1",
+        "status": "Sanctioned",
+        "project_type": "Drinking Water",
+        "sanctioned_amount": 6.0,
+        "expenditure": 0.0,
+        "start_date_parsed": pd.to_datetime("2023-06-01"),
+        "completion_date_parsed": pd.NaT,
+    })
+    rows.append({
+        "project_id": "ONGOING_ZERO_2",
+        "status": "In Progress",
+        "project_type": "Drinking Water",
+        "sanctioned_amount": 6.0,
+        "expenditure": 0.0,
+        "start_date_parsed": pd.to_datetime("2023-06-10"),
+        "completion_date_parsed": pd.NaT,
+    })
+    # True completed extreme cost outlier
+    rows.append({
+        "project_id": "COMPLETED_EXTREME",
+        "status": "Completed",
+        "project_type": "Drinking Water",
+        "sanctioned_amount": 6.0,
+        "expenditure": 55.0,
+        "start_date_parsed": pd.to_datetime("2023-03-01"),
+        "completion_date_parsed": pd.to_datetime("2023-03-02"),
+    })
+
+    feat_df = compute_derived_features(pd.DataFrame(rows))
+    res, meta = run_isolation_forest_detection(feat_df, contamination=0.10, random_state=42)
+    assert meta["status"] == "ACTIVE"
+    extreme_row = res[res["project_id"] == "COMPLETED_EXTREME"].iloc[0]
+    ongoing_1 = res[res["project_id"] == "ONGOING_ZERO_1"].iloc[0]
+    ongoing_2 = res[res["project_id"] == "ONGOING_ZERO_2"].iloc[0]
+    assert bool(extreme_row["is_ai_anomaly"]) is True
+    assert not bool(ongoing_1["is_ai_anomaly"])
+    assert not bool(ongoing_2["is_ai_anomaly"])

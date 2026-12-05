@@ -8,8 +8,9 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from src.auth import hash_password, verify_password_hash, authenticate_user, is_auth_configured
 from src.data_loader import load_csv_data, DataIngestionError, MAX_UPLOAD_BYTES
-from src.reporting import sanitize_csv_cell, prepare_export_dataset
+from src.reporting import sanitize_csv_cell, prepare_export_dataset, generate_audit_summary_report
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 APP_PATH = str(PROJECT_ROOT / "src" / "app.py")
@@ -108,9 +109,12 @@ def test_upload_validation_rejects_bad_extensions_oversized_and_strips_traversal
 
 def test_signout_clears_session_state_and_blocks_subpages():
     at = AppTest.from_file(APP_PATH, default_timeout=20)
+    at.secrets["auth"] = {"users": {"audit_user": hash_password("TestAudit#2026")}}
     at.run()
     assert not at.session_state.get("authenticated", False)
 
+    at.text_input(key="demo_login_user").set_value("audit_user")
+    at.text_input(key="demo_login_pwd").set_value("TestAudit#2026")
     at.button(key="btn_login").click().run()
     assert at.session_state["authenticated"] is True
     assert "df" in at.session_state
@@ -133,3 +137,121 @@ def test_signout_clears_session_state_and_blocks_subpages():
         assert len(ap.exception) == 0
         assert len(ap.dataframe) == 0
         assert any("Dashboard to sign in" in info.value for info in ap.info)
+
+
+def test_authentication_unit_rules_and_plaintext_rejection():
+    import hashlib
+    hashed = hash_password("StrongPass#2026")
+    raw_sha = hashlib.sha256(b"WeakPass").hexdigest()
+    prefixed_sha = f"sha256${raw_sha}"
+    salted_sha = f"sha256$salt123${hashlib.sha256(b'salt123WeakPass').hexdigest()}"
+    low_iter_pbkdf2 = f"pbkdf2_sha256$1000$00112233445566778899aabbccddeeff${hashlib.pbkdf2_hmac('sha256', b'WeakPass', bytes.fromhex('00112233445566778899aabbccddeeff'), 1000).hex()}"
+
+    secrets_map = {
+        "auth": {
+            "users": {
+                "auditor": hashed,
+                "bad_plain_user": "PlaintextNotAllowed",
+                "weak_sha_raw": raw_sha,
+                "weak_sha_pref": prefixed_sha,
+                "weak_sha_salted": salted_sha,
+                "weak_pbkdf2": low_iter_pbkdf2,
+            }
+        }
+    }
+
+    assert is_auth_configured(secrets_map) is True
+    assert is_auth_configured({}) is False
+    assert verify_password_hash("StrongPass#2026", hashed) is True
+    assert verify_password_hash("wrong", hashed) is False
+    assert verify_password_hash("PlaintextNotAllowed", "PlaintextNotAllowed") is False
+    assert verify_password_hash("WeakPass", raw_sha) is False
+    assert verify_password_hash("WeakPass", prefixed_sha) is False
+    assert verify_password_hash("WeakPass", salted_sha) is False
+    assert verify_password_hash("WeakPass", low_iter_pbkdf2) is False
+
+    # Empty credentials rejected
+    ok_empty_u, _ = authenticate_user("   ", "StrongPass#2026", secrets_map)
+    ok_empty_p, _ = authenticate_user("auditor", "", secrets_map)
+    assert ok_empty_u is False
+    assert ok_empty_p is False
+
+    # Incorrect credentials, weak hashes & missing secrets fail closed
+    ok_wrong, msg_wrong = authenticate_user("auditor", "WrongPass", secrets_map)
+    ok_plain, _ = authenticate_user("bad_plain_user", "PlaintextNotAllowed", secrets_map)
+    ok_weak1, _ = authenticate_user("weak_sha_raw", "WeakPass", secrets_map)
+    ok_weak2, _ = authenticate_user("weak_sha_salted", "WeakPass", secrets_map)
+    ok_weak3, _ = authenticate_user("weak_pbkdf2", "WeakPass", secrets_map)
+    ok_missing, msg_missing = authenticate_user("auditor", "StrongPass#2026", {})
+    assert ok_wrong is False and "Invalid username or password" in msg_wrong
+    assert ok_plain is False
+    assert ok_weak1 is False and ok_weak2 is False and ok_weak3 is False
+    assert ok_missing is False and "not configured" in msg_missing
+
+    # Valid credential succeeds
+    ok_good, user_out = authenticate_user(" auditor ", "StrongPass#2026", secrets_map)
+    assert ok_good is True
+    assert user_out == "auditor"
+
+
+def test_login_ui_fails_closed_without_secrets_and_no_demo_admin_bypass():
+    at = AppTest.from_file(APP_PATH, default_timeout=20)
+    at.secrets["auth"] = {}
+    at.run()
+    assert len(at.exception) == 0
+    assert not at.session_state.get("authenticated", False)
+    # Unrestricted Demo Admin button must not exist
+    assert all(b.key != "btn_admin_login" for b in at.button)
+    assert len(at.warning) >= 1
+
+    # Attempt empty login & arbitrary login -> blocked with error
+    at.button(key="btn_login").click().run()
+    assert not at.session_state.get("authenticated", False)
+    assert len(at.error) >= 1
+
+    at.text_input(key="demo_login_user").set_value("admin")
+    at.text_input(key="demo_login_pwd").set_value("admin")
+    at.button(key="btn_login").click().run()
+    assert not at.session_state.get("authenticated", False)
+    assert any("not configured" in e.value for e in at.error)
+
+    login_md = "\n".join(m.value for m in at.markdown).lower()
+    assert "not an official government portal" in login_md
+    assert "do not prove fraud or corruption" in login_md
+
+
+def test_academic_disclaimers_and_upload_csv_template():
+    # Dashboard footer disclaimer + sidebar CSV template button in Upload Custom CSV mode
+    at = AppTest.from_file(APP_PATH, default_timeout=20)
+    at.secrets["auth"] = {"users": {"audit_user": hash_password("TestAudit#2026")}}
+    at.session_state["authenticated"] = True
+    at.session_state["username"] = "audit_user"
+    at.session_state["data_source_mode"] = "Upload Custom CSV"
+    at.run()
+    assert len(at.exception) == 0
+
+    dl_btns = at.get("download_button")
+    assert any("CSV Template" in b.label for b in dl_btns)
+
+    # Check footer disclaimer on authenticated dashboard
+    at_bench = AppTest.from_file(APP_PATH, default_timeout=20)
+    at_bench.session_state["authenticated"] = True
+    at_bench.session_state["username"] = "audit_user"
+    at_bench.run()
+    dash_md = "\n".join(m.value for m in at_bench.markdown).lower()
+    assert "not an official government portal" in dash_md
+
+    # Check exported audit report disclaimer
+    report_txt = " ".join(
+        generate_audit_summary_report(
+            summary_metrics={"total_records": 30, "total_flagged_records": 10, "flagged_percentage": 33.3, "multi_flag_records": 3},
+            qa_report={},
+            model_metadata={},
+            source_name="SYNTHETIC_DEMO_BENCHMARK",
+            is_synthetic=True,
+        )
+        .lower()
+        .split()
+    )
+    assert "not an official government portal" in report_txt
+    assert "proof of corruption, fraud" in report_txt

@@ -5,6 +5,8 @@ from pathlib import Path
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
+from src.auth import hash_password
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 APP_PATH = str(PROJECT_ROOT / "src" / "app.py")
 PAGES_DIR = PROJECT_ROOT / "src" / "pages"
@@ -12,11 +14,15 @@ PAGES_DIR = PROJECT_ROOT / "src" / "pages"
 
 def test_dashboard_login_metrics_and_charts():
     at = AppTest.from_file(APP_PATH, default_timeout=15)
+    at.secrets["auth"] = {"users": {"audit_user": hash_password("TestAudit#2026")}}
     at.run()
     assert not at.session_state.get("authenticated", False)
 
+    at.text_input(key="demo_login_user").set_value("audit_user")
+    at.text_input(key="demo_login_pwd").set_value("TestAudit#2026")
     at.button(key="btn_login").click().run()
     assert at.session_state["authenticated"] is True
+    assert at.session_state["username"] == "audit_user"
     assert len(at.exception) == 0
 
     rendered_md = "\n".join(m.value for m in at.markdown)
@@ -32,7 +38,10 @@ def test_dashboard_login_metrics_and_charts():
 
 def test_all_subpages_render_cleanly_with_pipeline_state():
     at = AppTest.from_file(APP_PATH, default_timeout=15)
+    at.secrets["auth"] = {"users": {"audit_user": hash_password("TestAudit#2026")}}
     at.run()
+    at.text_input(key="demo_login_user").set_value("audit_user")
+    at.text_input(key="demo_login_pwd").set_value("TestAudit#2026")
     at.button(key="btn_login").click().run()
     assert len(at.exception) == 0
 

@@ -51,18 +51,48 @@ def run_isolation_forest_detection(
         res["ai_flag_reason"] = "AI model disabled: dataset too small for reliable unsupervised scoring."
         return res, metadata
 
+    # Status-aware flags (prevents expected partial/zero spend on ongoing works from inflating AI scores)
+    ongoing_statuses = {"in progress", "ongoing", "sanctioned", "not started", "under execution", "approved"}
+    if "status" in res.columns:
+        status_lower = res["status"].fillna("").astype(str).str.strip().str.lower()
+        is_ongoing_arr = status_lower.isin(ongoing_statuses).to_numpy(dtype=bool)
+    else:
+        is_ongoing_arr = np.zeros(total_rows, dtype=bool)
+
     # Build validated feature matrix (explicitly excluding project_id, work_name, and flag labels)
     feature_cols: List[str] = []
     X_dict: Dict[str, np.ndarray] = {}
 
-    # Feature 1: Log Expenditure
+    # Feature 1: Status-Aware Sector-Relative Expenditure Deviation (falls back to log_expenditure if single sector)
     if "expenditure" in res.columns and res["expenditure"].notna().sum() >= 3:
         exp_num = pd.to_numeric(res["expenditure"], errors="coerce")
         exp_med = exp_num.median()
         fill_exp = float(exp_med) if pd.notna(exp_med) else 0.0
         exp_clean = exp_num.fillna(fill_exp).clip(lower=0.0)
-        if exp_clean.nunique() > 1:
-            X_dict["log_expenditure"] = np.log1p(exp_clean.to_numpy(dtype=float))
+        log_exp_arr = np.log1p(exp_clean.to_numpy(dtype=float))
+
+        if "project_type" in res.columns and res["project_type"].nunique() > 1:
+            sec_s = res["project_type"].fillna("Unspecified Sector").astype(str).str.strip()
+            sec_dev = np.zeros(total_rows, dtype=float)
+            global_med = float(np.median(log_exp_arr))
+            for _, grp_idx in res.groupby(sec_s).groups.items():
+                pos_list = [res.index.get_loc(i) for i in grp_idx]
+                vals = log_exp_arr[pos_list]
+                if len(vals) >= 4:
+                    med_v = float(np.median(vals))
+                    iqr_v = float(np.percentile(vals, 75) - np.percentile(vals, 25))
+                    scale_v = max(iqr_v, 0.25)
+                    sec_dev[pos_list] = np.clip((vals - med_v) / scale_v, -6.0, 6.0)
+                else:
+                    sec_dev[pos_list] = np.clip((vals - global_med) / 0.5, -6.0, 6.0)
+            for p_i in range(total_rows):
+                if is_ongoing_arr[p_i] and sec_dev[p_i] < 0:
+                    sec_dev[p_i] = 0.0
+            if np.unique(sec_dev).size > 1:
+                X_dict["sector_cost_deviation"] = sec_dev
+                feature_cols.append("sector_cost_deviation")
+        elif exp_clean.nunique() > 1:
+            X_dict["log_expenditure"] = log_exp_arr
             feature_cols.append("log_expenditure")
 
     # Feature 2: Log Sanctioned Amount (when available & non-constant)
@@ -75,24 +105,28 @@ def run_isolation_forest_detection(
             X_dict["log_sanctioned_amount"] = np.log1p(sanc_clean.to_numpy(dtype=float))
             feature_cols.append("log_sanctioned_amount")
 
-    # Feature 3: Expenditure-to-Sanction Ratio
+    # Feature 3: Status-Aware Expenditure-to-Sanction Ratio
     if "cost_ratio" in res.columns and res["cost_ratio"].notna().sum() >= 3:
         ratio_num = pd.to_numeric(res["cost_ratio"], errors="coerce")
         ratio_med = ratio_num.median()
         fill_ratio = float(ratio_med) if pd.notna(ratio_med) else 1.0
-        ratio_clean = ratio_num.fillna(fill_ratio).clip(lower=0.0, upper=20.0)
-        if ratio_clean.nunique() > 1:
-            X_dict["cost_ratio"] = ratio_clean.to_numpy(dtype=float)
+        ratio_clean = ratio_num.fillna(fill_ratio).clip(lower=0.0, upper=20.0).to_numpy(dtype=float, copy=True)
+        # Ongoing works with partial/zero spend (<= sanction) are normalized to 1.0 baseline
+        for p_i in range(total_rows):
+            if is_ongoing_arr[p_i] and ratio_clean[p_i] <= 1.0:
+                ratio_clean[p_i] = 1.0
+        if np.unique(ratio_clean).size > 1:
+            X_dict["cost_ratio"] = ratio_clean
             feature_cols.append("cost_ratio")
 
-    # Feature 4: Project Duration (impute ONLY missing NaNs; preserve negative errors)
+    # Feature 4: Project Duration & Status-Aware Sector Duration Deviation
     if "duration_days" in res.columns and res["duration_days"].notna().sum() >= 3:
         dur_num = pd.to_numeric(res["duration_days"], errors="coerce")
         valid_pos = dur_num[dur_num >= 0]
         dur_med = float(valid_pos.median()) if len(valid_pos) > 0 else 90.0
         dur_clean = dur_num.fillna(dur_med)
         if dur_clean.nunique() > 1:
-            X_dict["duration_days_clean"] = dur_clean.to_numpy(dtype=float)
+            X_dict["duration_days_clean"] = dur_clean.to_numpy(dtype=float, copy=True)
             feature_cols.append("duration_days_clean")
 
     # Feature 5: Bounded One-Hot Sector Encoding (avoids rarity bias of frequency encoding)

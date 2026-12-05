@@ -134,6 +134,7 @@ Dataset Provenance: {source_name} (Synthetic Demo: {is_synthetic})
 ---
 
 ## 5. Non-Fraud & Legal Disclaimer
+MPLAD-Insight is an academic CSE mini project and is NOT an official government portal.
 Flagged records indicate statistical anomalies, data collection discrepancies, or candidate duplicates
 requiring administrative verification. An anomaly flag does NOT constitute evidence or proof of corruption,
 fraud, or legal non-compliance.

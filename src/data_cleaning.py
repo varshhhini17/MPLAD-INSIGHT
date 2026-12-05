@@ -7,10 +7,61 @@ comprehensive QA diagnostic reports.
 """
 
 from __future__ import annotations
+import datetime
 import re
 from typing import Any, Dict, List, Tuple
 import numpy as np
 import pandas as pd
+
+
+_EXPLICIT_DATE_FORMATS = (
+    ("%Y-%m-%d", re.compile(r"^\d{4}-\d{2}-\d{2}$")),
+    ("%Y/%m/%d", re.compile(r"^\d{4}/\d{2}/\d{2}$")),
+    ("%Y-%m-%d %H:%M:%S", re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")),
+    ("%d-%m-%Y", re.compile(r"^\d{1,2}-\d{1,2}-\d{4}$")),
+    ("%d/%m/%Y", re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$")),
+    ("%d.%m.%Y", re.compile(r"^\d{1,2}\.\d{1,2}\.\d{4}$")),
+    ("%d-%b-%Y", re.compile(r"^\d{1,2}-[A-Za-z]{3}-\d{4}$")),
+    ("%d %b %Y", re.compile(r"^\d{1,2}\s+[A-Za-z]{3}\s+\d{4}$")),
+    ("%d-%B-%Y", re.compile(r"^\d{1,2}-[A-Za-z]+-\d{4}$")),
+    ("%d %B %Y", re.compile(r"^\d{1,2}\s+[A-Za-z]+\s+\d{4}$")),
+)
+
+
+def parse_explicit_indian_dates(series: pd.Series) -> pd.Series:
+    """
+    Parses dates using explicit deterministic formats, preferring ISO year-first
+    (YYYY-MM-DD, YYYY/MM/DD) and Indian day-first numeric formats (DD-MM-YYYY, DD/MM/YYYY,
+    DD.MM.YYYY, DD-Mon-YYYY) while returning NaT for invalid or unrecognized strings.
+    """
+    parsed_vals: List[pd.Timestamp] = []
+    for raw in series:
+        if raw is None or pd.isna(raw):
+            parsed_vals.append(pd.NaT)
+            continue
+        s = str(raw).strip()
+        if not s or s.lower() in {"none", "nan", "nat", "null"}:
+            parsed_vals.append(pd.NaT)
+            continue
+
+        matched_dt = pd.NaT
+        # Handle ISO 8601 datetime prefix cleanly (e.g. 2023-05-01T10:30:00)
+        if re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}", s):
+            try:
+                matched_dt = pd.Timestamp(datetime.datetime.fromisoformat(s[:19]))
+            except ValueError:
+                matched_dt = pd.NaT
+        else:
+            for fmt, pat in _EXPLICIT_DATE_FORMATS:
+                if pat.match(s):
+                    try:
+                        matched_dt = pd.Timestamp(datetime.datetime.strptime(s, fmt))
+                    except ValueError:
+                        matched_dt = pd.NaT
+                    break
+        parsed_vals.append(matched_dt)
+
+    return pd.Series(parsed_vals, index=series.index, dtype="datetime64[ns]")
 
 
 def normalize_text(text: Any) -> str:
@@ -142,22 +193,16 @@ def clean_and_validate_data(
     else:
         df["quantity_unit"] = ""
 
-    # 5. Date Parsing (Tracking Malformed Dates without silent conversion)
+    # 5. Date Parsing (Explicit ISO & Indian DD/MM/YYYY formats without silent coercion)
     df["start_date_raw"] = df["start_date"]
-    try:
-        df["start_date_parsed"] = pd.to_datetime(df["start_date"], format="mixed", errors="coerce")
-    except (TypeError, ValueError):
-        df["start_date_parsed"] = pd.to_datetime(df["start_date"], errors="coerce")
+    df["start_date_parsed"] = parse_explicit_indian_dates(df["start_date"])
 
     raw_start_str = df["start_date_raw"].astype(str).str.strip()
     invalid_start_mask = (raw_start_str != "") & (raw_start_str.str.lower() != "none") & (raw_start_str.str.lower() != "nan") & df["start_date_parsed"].isna()
     invalid_start_records = df[invalid_start_mask][["project_id", "start_date_raw"]].to_dict(orient="records")
 
     df["completion_date_raw"] = df["completion_date"]
-    try:
-        df["completion_date_parsed"] = pd.to_datetime(df["completion_date"], format="mixed", errors="coerce")
-    except (TypeError, ValueError):
-        df["completion_date_parsed"] = pd.to_datetime(df["completion_date"], errors="coerce")
+    df["completion_date_parsed"] = parse_explicit_indian_dates(df["completion_date"])
 
     raw_comp_str = df["completion_date_raw"].astype(str).str.strip()
     invalid_comp_mask = (raw_comp_str != "") & (raw_comp_str.str.lower() != "none") & (raw_comp_str.str.lower() != "nan") & df["completion_date_parsed"].isna()

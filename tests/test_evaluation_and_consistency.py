@@ -15,7 +15,8 @@ from src.timeline_checks import detect_timeline_anomalies
 from src.anomaly_model import run_isolation_forest_detection
 from src.flag_aggregator import aggregate_flags, get_detection_summary_metrics
 from src.reporting import prepare_export_dataset, generate_audit_summary_report
-from src.evaluate import evaluate_benchmark
+from src.evaluate import evaluate_benchmark, evaluate_across_seeds
+from src.generate_extended_dataset import generate_extended_synthetic_dataset
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 APP_PATH = str(PROJECT_ROOT / "src" / "app.py")
@@ -192,3 +193,39 @@ def test_project_records_view_button_syncs_inspector_and_export_downloads():
     p6.radio[0].set_value("All Project Records").run()
     assert len(p6.exception) == 0
     assert "30 Rows" in p6.get("download_button")[1].label
+
+
+def test_extended_dataset_generator_reproducibility_and_evaluation():
+    df_a, gt_a = generate_extended_synthetic_dataset(n_records=1000, seed=2026)
+    df_b, gt_b = generate_extended_synthetic_dataset(n_records=1000, seed=2026)
+    assert len(df_a) == 1000
+    assert len(gt_a) == 1000
+    assert df_a.equals(df_b)
+    assert gt_a.equals(gt_b)
+    assert int(gt_a["gt_any_anomaly"].sum()) == 166
+    # Ensure ground-truth columns never appear in raw dataset features
+    assert not any(c.startswith("gt_") for c in df_a.columns)
+
+    ext_res = evaluate_benchmark(
+        dataset_path=PROJECT_ROOT / "data" / "synthetic_extended_1000.csv",
+        ground_truth_path=PROJECT_ROOT / "data" / "synthetic_extended_ground_truth.csv",
+        contamination=0.10,
+        random_state=42,
+    )
+    assert ext_res["total_records"] == 1000
+    assert ext_res["model_status"] == "ACTIVE"
+    assert ext_res["execution_time_seconds"] > 0
+    for mod_metrics in ext_res["modules"].values():
+        assert 0.0 <= mod_metrics["accuracy"] <= 1.0
+        assert 0.0 <= mod_metrics["precision"] <= 1.0
+        assert 0.0 <= mod_metrics["recall"] <= 1.0
+        assert 0.0 <= mod_metrics["f1_score"] <= 1.0
+
+    multi_seed = evaluate_across_seeds(
+        dataset_path=PROJECT_ROOT / "data" / "synthetic_extended_1000.csv",
+        ground_truth_path=PROJECT_ROOT / "data" / "synthetic_extended_ground_truth.csv",
+        seeds=(42, 101, 2026),
+        regenerate_per_seed=False,
+    )
+    assert len(multi_seed["per_seed"]) == 3
+    assert "O4_IsolationForest" in multi_seed["summary"]

@@ -7,7 +7,7 @@ human review workflow statuses.
 """
 
 from __future__ import annotations
-from typing import Any, Dict, List
+from typing import Any, Dict
 import pandas as pd
 
 REVIEW_STATUSES = [

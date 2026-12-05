@@ -84,11 +84,21 @@ def clean_and_validate_data(
     df["status"] = df["status"].fillna("Unknown").astype(str).str.strip()
 
     # 3. Numeric Amount Parsing (Without Silent Coercion)
+    def _clean_numeric_series(s: pd.Series) -> pd.Series:
+        cleaned = (
+            s.astype(str)
+            .str.replace("₹", "", regex=False)
+            .str.replace(r"(?i)\brs\.?", "", regex=True)
+            .str.replace(",", "", regex=False)
+            .str.strip()
+        )
+        return pd.to_numeric(cleaned, errors="coerce")
+
     df["sanctioned_amount_raw"] = df["sanctioned_amount"]
-    df["sanctioned_amount"] = pd.to_numeric(df["sanctioned_amount"], errors="coerce")
+    df["sanctioned_amount"] = _clean_numeric_series(df["sanctioned_amount"])
 
     df["expenditure_raw"] = df["expenditure"]
-    df["expenditure"] = pd.to_numeric(df["expenditure"], errors="coerce")
+    df["expenditure"] = _clean_numeric_series(df["expenditure"])
 
     # Detect unparseable / malformed amounts that were non-empty
     raw_exp_str = df["expenditure_raw"].astype(str).str.strip()
@@ -134,14 +144,20 @@ def clean_and_validate_data(
 
     # 5. Date Parsing (Tracking Malformed Dates without silent conversion)
     df["start_date_raw"] = df["start_date"]
-    df["start_date_parsed"] = pd.to_datetime(df["start_date"], errors="coerce")
+    try:
+        df["start_date_parsed"] = pd.to_datetime(df["start_date"], format="mixed", errors="coerce")
+    except (TypeError, ValueError):
+        df["start_date_parsed"] = pd.to_datetime(df["start_date"], errors="coerce")
 
     raw_start_str = df["start_date_raw"].astype(str).str.strip()
     invalid_start_mask = (raw_start_str != "") & (raw_start_str.str.lower() != "none") & (raw_start_str.str.lower() != "nan") & df["start_date_parsed"].isna()
     invalid_start_records = df[invalid_start_mask][["project_id", "start_date_raw"]].to_dict(orient="records")
 
     df["completion_date_raw"] = df["completion_date"]
-    df["completion_date_parsed"] = pd.to_datetime(df["completion_date"], errors="coerce")
+    try:
+        df["completion_date_parsed"] = pd.to_datetime(df["completion_date"], format="mixed", errors="coerce")
+    except (TypeError, ValueError):
+        df["completion_date_parsed"] = pd.to_datetime(df["completion_date"], errors="coerce")
 
     raw_comp_str = df["completion_date_raw"].astype(str).str.strip()
     invalid_comp_mask = (raw_comp_str != "") & (raw_comp_str.str.lower() != "none") & (raw_comp_str.str.lower() != "nan") & df["completion_date_parsed"].isna()

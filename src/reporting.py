@@ -7,11 +7,40 @@ Preserves original source fields while appending objective findings.
 
 from __future__ import annotations
 import datetime
+import re
 from typing import Any, Dict
 import pandas as pd
 
 
-def prepare_export_dataset(df: pd.DataFrame) -> pd.DataFrame:
+_PURE_NUMBER_RE = re.compile(r"^[-+]?\d+(?:\.\d+)?$")
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def sanitize_csv_cell(val: Any) -> Any:
+    """
+    Neutralizes spreadsheet formula injection (CWE-1236) in exported string cells.
+    Numeric values and pure signed numeric strings remain untouched.
+    """
+    if not isinstance(val, str) or val == "":
+        return val
+    stripped = val.lstrip(" \t\r\n")
+    if val.startswith(("\t", "\r")) or (
+        stripped.startswith(("=", "+", "-", "@")) and not _PURE_NUMBER_RE.match(val.strip())
+    ):
+        return f"'{val}"
+    return val
+
+
+def sanitize_dataframe_for_csv_export(df: pd.DataFrame) -> pd.DataFrame:
+    """Applies formula-injection escaping across all string/object columns for CSV export."""
+    sanitized = df.copy()
+    for col in sanitized.columns:
+        if pd.api.types.is_string_dtype(sanitized[col]) or sanitized[col].dtype == object:
+            sanitized[col] = sanitized[col].apply(sanitize_csv_cell)
+    return sanitized
+
+
+def prepare_export_dataset(df: pd.DataFrame, sanitize_formulas: bool = True) -> pd.DataFrame:
     """Prepares clean review export preserving original data alongside findings."""
     export_cols = [
         "project_id",
@@ -24,25 +53,34 @@ def prepare_export_dataset(df: pd.DataFrame) -> pd.DataFrame:
         "start_date",
         "completion_date",
         "status",
+        "duration_days",
         "has_any_flag",
         "active_detectors",
         "unified_flag_summary",
         "review_status",
         "is_cost_anomaly",
+        "cost_flag_type",
+        "cost_peer_median",
+        "cost_sanction_status",
         "cost_flag_reason",
         "is_duplicate_flag",
+        "duplicate_type",
+        "duplicate_match_ids",
         "duplicate_reason",
         "is_timeline_anomaly",
+        "timeline_flag_type",
         "timeline_flag_reason",
         "is_ai_anomaly",
         "ai_anomaly_score",
+        "ai_anomaly_rank",
         "ai_flag_reason",
         "source_name",
         "is_synthetic",
     ]
     # Filter to columns that exist
     available = [c for c in export_cols if c in df.columns]
-    return df[available].copy()
+    export_df = df[available].copy()
+    return sanitize_dataframe_for_csv_export(export_df) if sanitize_formulas else export_df
 
 
 def generate_audit_summary_report(
@@ -62,9 +100,10 @@ Dataset Provenance: {source_name} (Synthetic Demo: {is_synthetic})
 ---
 
 ## 1. Executive Summary
-- Total Project Records Evaluated: {summary_metrics.get('total_records', 0)}
-- Records Flagged for Human Review: {summary_metrics.get('total_flagged_records', 0)} ({summary_metrics.get('flagged_percentage', 0.0):.1f}%)
+- Total Project Records Inspected: {summary_metrics.get('total_records', 0)}
+- Unique Records Flagged for Review: {summary_metrics.get('total_flagged_records', 0)} ({summary_metrics.get('flagged_percentage', 0.0):.1f}%)
 - Multi-Objective Anomalies (>= 2 Flags): {summary_metrics.get('multi_flag_records', 0)}
+*(Unflagged records did not trigger automated thresholds and are not guaranteed anomaly- or fraud-free.)*
 
 ---
 

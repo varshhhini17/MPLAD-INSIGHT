@@ -1,0 +1,31 @@
+project_id,gt_o1_cost,gt_o2_duplicate,gt_o3_timeline,gt_o4_multivariate,gt_any_anomaly,notes
+MPLAD-2023-001,False,False,False,False,False,Normal community hall benchmark record
+MPLAD-2023-002,False,False,False,False,False,Normal community hall benchmark record
+MPLAD-2023-003,False,False,False,False,False,Normal community hall benchmark record
+MPLAD-2023-004,False,False,False,False,False,Normal community hall benchmark record
+MPLAD-2023-005,True,False,False,True,True,Extreme high cost outlier (185L vs 25L peer/sanction)
+MPLAD-2023-006,False,False,False,False,False,Normal solar lights Ward 12 benchmark record
+MPLAD-2023-007,False,False,False,False,False,Normal solar lights Ward 14 benchmark record
+MPLAD-2023-008,False,False,False,False,False,Normal solar lights Ward 18 benchmark record
+MPLAD-2023-009,True,False,False,True,True,Extreme low cost outlier on completed work (0.50L vs 10L)
+MPLAD-2023-010,False,False,False,False,False,Normal drinking water Majhra benchmark record
+MPLAD-2023-011,False,False,False,False,False,Normal drinking water Kalyanpur benchmark record
+MPLAD-2023-012,False,False,False,False,False,Normal drinking water Bithoor benchmark record
+MPLAD-2023-013,False,False,False,False,False,Normal drinking water Chaubepur benchmark record
+MPLAD-2023-014,False,True,False,False,True,Exact record duplicate pair (with MPLAD-2023-015)
+MPLAD-2023-015,False,True,False,False,True,Exact record duplicate pair (with MPLAD-2023-014)
+MPLAD-2023-016,False,True,False,False,True,Potential fuzzy duplicate in Pipraich matching 014/015
+MPLAD-2023-017,False,True,False,False,True,Potential fuzzy duplicate pair in Sahjanwa (with 018)
+MPLAD-2023-018,False,True,False,False,True,Potential fuzzy duplicate pair in Sahjanwa (with 017)
+MPLAD-2023-019,False,False,True,True,True,Chronology inversion (completion date before start date: -107 days)
+MPLAD-2023-020,False,False,True,False,True,Suspiciously short duration (1 day at 17.80L expenditure)
+MPLAD-2023-021,False,False,True,True,True,Extreme prolonged duration (2439 days; 2017 to 2023)
+MPLAD-2023-022,False,False,False,False,False,Normal ongoing work (In Progress with blank completion date)
+MPLAD-2023-023,False,False,False,False,False,Normal primary health centre Ward 3 benchmark record
+MPLAD-2023-024,False,False,False,False,False,Normal primary health centre Ward 5 benchmark record
+MPLAD-2023-025,False,False,False,False,False,Normal primary health centre Ward 7 benchmark record
+MPLAD-2023-026,False,False,False,False,False,Normal primary health centre Ward 9 benchmark record
+MPLAD-2023-027,False,False,False,False,False,Normal primary health centre Ward 11 benchmark record
+MPLAD-2023-028,False,False,False,False,False,Normal submersible pump Chitaipur benchmark record
+MPLAD-2023-029,False,False,False,False,False,Normal submersible pump Rohania benchmark record
+MPLAD-2023-030,False,False,False,False,False,Normal submersible pump Manduadih benchmark record

@@ -11,6 +11,7 @@ def test_isolation_forest_execution():
     for i in range(19):
         data.append({
             "project_id": f"P_{i}",
+            "sanctioned_amount": 16.0,
             "expenditure": 15.0 + (i % 3),
             "start_date_parsed": pd.to_datetime("2023-01-01"),
             "completion_date_parsed": pd.to_datetime("2023-04-01"),
@@ -19,6 +20,7 @@ def test_isolation_forest_execution():
     # Extreme multi-attribute anomaly: huge expenditure, 1 day duration
     data.append({
         "project_id": "P_OUTLIER",
+        "sanctioned_amount": 20.0,
         "expenditure": 250.0,
         "start_date_parsed": pd.to_datetime("2023-01-01"),
         "completion_date_parsed": pd.to_datetime("2023-01-02"),
@@ -32,14 +34,25 @@ def test_isolation_forest_execution():
     assert meta["status"] == "ACTIVE"
     assert "ai_anomaly_score" in res.columns
     assert "ai_anomaly_rank" in res.columns
+    assert "log_sanctioned_amount" in meta["features_used"]
+    assert "cost_ratio" in meta["features_used"]
+    assert "score_cutoff" in meta
     outlier_row = res[res["project_id"] == "P_OUTLIER"].iloc[0]
-    # The extreme outlier should be flagged and high ranked
     assert outlier_row["ai_anomaly_rank"] <= 2
+    assert "nan" not in str(outlier_row["ai_flag_reason"]).lower()
 
 
 def test_isolation_forest_graceful_fallback():
     # Only 4 records; should not fail, should set status to DISABLED
     df = pd.DataFrame([{"project_id": "P1", "expenditure": 10.0}] * 4)
+    feat_df = compute_derived_features(df)
+    res, meta = run_isolation_forest_detection(feat_df, min_samples=10)
+    assert meta["status"] == "DISABLED"
+    assert not res["is_ai_anomaly"].any()
+
+
+def test_isolation_forest_handles_all_nan_safely():
+    df = pd.DataFrame([{"project_id": f"N_{i}", "expenditure": float("nan")} for i in range(12)])
     feat_df = compute_derived_features(df)
     res, meta = run_isolation_forest_detection(feat_df, min_samples=10)
     assert meta["status"] == "DISABLED"

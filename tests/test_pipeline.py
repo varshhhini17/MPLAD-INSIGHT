@@ -1,5 +1,6 @@
 """Integration tests for end-to-end MPLAD-Insight pipeline."""
 
+from pathlib import Path
 from src.data_loader import load_csv_data
 from src.data_cleaning import clean_and_validate_data
 from src.features import compute_derived_features
@@ -10,10 +11,12 @@ from src.anomaly_model import run_isolation_forest_detection
 from src.flag_aggregator import aggregate_flags, get_detection_summary_metrics
 from src.reporting import prepare_export_dataset, generate_audit_summary_report
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
 
 def test_full_pipeline_on_synthetic_demo():
     # 1. Load
-    raw_df, mapped_df, meta = load_csv_data("data/synthetic_demo.csv")
+    raw_df, mapped_df, meta = load_csv_data(PROJECT_ROOT / "data" / "synthetic_demo.csv")
     assert len(raw_df) == 30
 
     # 2. Clean & Validate

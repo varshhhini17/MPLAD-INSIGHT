@@ -33,10 +33,10 @@ This document defines the canonical schema, field roles, requirement levels, and
 
 | Objective | Mandatory Fields | Optional / Enhancing Fields | Graceful Degradation Strategy if Missing |
 | :--- | :--- | :--- | :--- |
-| **O1: Unusual Cost / Expenditure** | `expenditure` | `district`, `project_type`, `sanctioned_amount`, `quantity` | If `district` or `project_type` are absent, aggregates across available scope. If peer group size $< 4$, suppresses flags and reports *"Insufficient peer baseline"*. |
-| **O2: Duplicate Project Detection** | `work_name` | `project_id`, `district`, `locality`, `expenditure` | Detects description duplicates even without `project_id`. If locality or district is missing, scores text similarity and expenditure proximity. |
-| **O3: Timeline Anomaly Detection** | `start_date` | `completion_date`, `status`, `project_type` | Validates chronology (`completion_date >= start_date`). If completion date is missing for ongoing work, skips duration check without false alarms. |
-| **O4: AI Isolation Forest Detection** | `expenditure` | `duration_days`, `cost_ratio`, `project_type` | Requires at least 10 valid numerical records with non-zero variance. If conditions are not met, model disables itself gracefully with an informative message. |
+| **O1: Unusual Cost / Expenditure** | `expenditure` | `district`, `project_type`, `sanctioned_amount`, `status`, `quantity` | Falls back from `district :: project_type` to `project_type` baseline if cluster size $< 4$; suppresses flags if category size $< 4$ or for ongoing low/zero spend. |
+| **O2: Duplicate Project Detection** | `work_name` | `project_id`, `district`, `locality`, `expenditure` | Flags exact IDs/records and candidate duplicates using corroborated district/locality/spend signals; avoids flagging distinct localities solely on text similarity. |
+| **O3: Timeline Anomaly Detection** | `start_date` | `completion_date`, `status`, `project_type` | Flags unparseable date formats, chronology inversions, short/extreme durations, and status mismatches without flagging ongoing works for blank completion dates. |
+| **O4: AI Isolation Forest Detection** | `expenditure` | `sanctioned_amount`, `duration_days`, `cost_ratio`, `project_type` | Requires $\ge 10$ records with non-constant valid features; disables gracefully with diagnostic notice when insufficient. |
 
 ---
 
@@ -47,6 +47,10 @@ This document defines the canonical schema, field roles, requirement levels, and
 3. **No Silent Coercion**:
    - Dates that cannot be parsed are recorded in the QA diagnostic report along with their raw input values.
    - Non-numeric or missing amounts are flagged as data quality issues and are never silently converted into `0.0`.
-4. **Validation Exceptions**:
+4. **Encoding & Currency Formatting**:
+   - CSV ingestion handles UTF-8 BOM (`utf-8-sig`) and falls back to `latin-1`.
+   - Currency markers (`₹`, `Rs.`) and thousands commas are stripped prior to numeric parsing while leaving raw strings untouched in `*_raw`.
+5. **Validation & Benchmark Separation**:
    - Empty files (0 bytes) or header-only CSVs trigger clear, user-facing validation errors (`DataIngestionError`).
    - Missing mandatory fields for a specific objective trigger informative warnings rather than unhandled application crashes.
+   - Evaluation labels live separately in `data/synthetic_ground_truth.csv` and are never passed to detector modules.

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 44" width="240" height="44" fill="none">
+  <!-- Glowing Shield Icon -->
+  <defs>
+    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1D4ED8" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#38BDF8" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+  
+  <g filter="url(#glow)">
+    <rect x="2" y="4" width="36" height="36" rx="9" fill="url(#shieldGrad)" />
+    <!-- Shield shape inside -->
+    <path d="M20 11 L28 14.5 V21 C28 26 24.5 29.5 20 31 C15.5 29.5 12 26 12 21 V14.5 Z" fill="#FFFFFF" opacity="0.95"/>
+    <path d="M20 14 L25 16.5 V20.5 C25 24 22.8 26.5 20 27.8 C17.2 26.5 15 24 15 20.5 V16.5 Z" fill="#1D4ED8"/>
+  </g>
+
+  <!-- Brand Typography -->
+  <text x="48" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="800" fill="#FFFFFF" letter-spacing="-0.3">MPLAD<tspan fill="#38BDF8">-Insight</tspan></text>
+</svg>

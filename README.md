@@ -1,98 +1,121 @@
-# MPLAD-Insight: AI Anomaly Detection in MPLADS Project Records
+# MPLAD-Insight: Anomaly Detection in MPLADS Project Records
 
-A transparent, explainable machine learning and rule-based audit platform designed to analyze Member of Parliament Local Area Development Scheme (MPLADS) civil project records for unusual patterns, chronological inconsistencies, and potential duplicate works.
+An academic third-year, fifth-semester CSE mini project built with Python, Streamlit, and scikit-learn to screen Member of Parliament Local Area Development Scheme (MPLADS) project CSV records across four anomaly-detection objectives.
 
----
-
-## 🎯 Four Core Objectives
-
-1. **Unusual Project Cost / Expenditure Detection (O1)**
-   - Robust statistical peer comparison using Interquartile Range (IQR) and Median Absolute Deviation (MAD) within district and sector clusters.
-   - Automatically checks peer group sample size; suppresses false alarms if fewer than 4 peer records exist.
-   - Detects negative, zero, and extreme expenditure outliers.
-
-2. **Exact and Potential Duplicate Project Detection (O2)**
-   - Detects exact `project_id` collisions and exact record matches (identical description, district, and expenditure).
-   - Identifies candidate/potential duplicates using normalized string similarity (`SequenceMatcher`) combined with location and cost proximity.
-   - Outputs side-by-side matching evidence and similarity confidence metrics.
-
-3. **Project Timeline Anomaly Detection (O3)**
-   - Identifies chronological inconsistencies (e.g., recorded completion date preceding start date).
-   - Detects suspiciously short execution durations (≤ 1 day for non-trivial capital infrastructure works).
-   - Identifies extreme durations (> 5 years) and delays relative to peer averages.
-
-4. **AI-Based Anomaly Detection using Isolation Forest (O4)**
-   - Unsupervised ensemble model (`scikit-learn` Isolation Forest) detecting multi-attribute anomalous combinations (log-expenditure, duration, cost variance, sector encoding).
-   - Generates normalized anomaly scores (0.0 to 1.0) and priority rankings.
-   - Gracefully disables scoring with a clear diagnostic notice if sample size or feature variance is inadequate.
+> **Scope Note**: MPLAD-Insight is an educational screening and administrative review tool, **not** an enterprise government platform or proof-of-fraud system.
 
 ---
 
-## 📂 Project Architecture
+## Core Objectives
 
-```
+1. **O1 — Unusual Cost / Expenditure Detection (`src/cost_checks.py`)**
+   - Compares expenditures within `district :: project_type` peer groups using median and Interquartile Range (IQR) bounds, falling back to category-level (`project_type`) comparison when district cluster sample size `< 4`.
+   - Respects ongoing/non-completed statuses (`In Progress`, `Ongoing`, `Sanctioned`, etc.) so partial or zero spend on active works is not automatically flagged as a low-spend anomaly.
+   - Retains `sanctioned_amount` vs `expenditure` comparison as a supplementary indicator (`cost_sanction_status`) rather than the primary outlier trigger.
+
+2. **O2 — Exact & Potential Duplicate Detection (`src/duplicate_checks.py`)**
+   - Flags repeated dataset records (`EXACT_ID` collisions and `EXACT_RECORD` matches) and candidate duplicate works (`POTENTIAL_MATCH`) using `SequenceMatcher` text similarity with district blocking and corroborating location/cost alignment.
+   - Suppresses false positives across distinct localities, wards, or districts; reports **heuristic match scores (0.00–1.00)** rather than calibrated probabilities.
+
+3. **O3 — Timeline Anomaly Detection (`src/timeline_checks.py`)**
+   - Detects invalid/unparseable date formats (`INVALID_DATE_FORMAT`), status-date mismatches (`MISSING_DATE_COMPLETED`, `STATUS_DATE_MISMATCH`), chronological inversions (`COMPLETION_BEFORE_START`), short durations (`SUSPICIOUSLY_SHORT`, `<= 1` day with `> 2.0L` spend), and extreme/category-outlier durations (`EXTREME_DURATION`).
+   - Does not flag ongoing works for missing completion dates and does not claim missed contractual deadlines without a deadline column.
+
+4. **O4 — Isolation Forest Anomaly Explorer (`src/anomaly_model.py`)**
+   - Unsupervised `scikit-learn` `IsolationForest` (`random_state=42`, configurable `contamination`) trained on `log_expenditure`, `log_sanctioned_amount`, `cost_ratio`, `duration_days_clean`, and bounded sector indicators while strictly excluding `project_id`, `work_name`, and rule labels.
+   - Outputs normalized screening priority scores (`0.0–1.0`), rankings, cutoff metadata, and standardized feature deviation notes (`|z| >= 1.5`). Scores are screening priorities, **not** probabilities of fraud.
+
+---
+
+## Project Architecture
+
+```text
 mplad-insight/
+├── .streamlit/config.toml            # Dark navy Streamlit theme configuration
 ├── data/
-│   ├── raw/                       # Raw downloaded/provided snapshots
-│   ├── processed/                 # Cached cleaned tables
-│   └── synthetic_demo.csv         # Labelled synthetic dataset with benchmark anomalies
+│   ├── raw/                          # Raw CSV snapshots
+│   ├── processed/                    # Processed outputs
+│   ├── synthetic_demo.csv            # 30-row synthetic benchmark dataset
+│   └── synthetic_ground_truth.csv    # Separate evaluation ground-truth labels (not fed to models)
 ├── src/
 │   ├── __init__.py
-│   ├── data_loader.py             # CSV ingestion, provenance, canonical mapping
-│   ├── data_cleaning.py           # Schema validation, type coercion, QA report
-│   ├── features.py                # Duration, log expenditure, peer grouping
-│   ├── cost_checks.py             # Objective 1: Robust peer cost checks
-│   ├── duplicate_checks.py        # Objective 2: Exact & fuzzy duplicate matcher
-│   ├── timeline_checks.py         # Objective 3: Chronology & duration checks
-│   ├── anomaly_model.py           # Objective 4: Isolation Forest AI baseline
-│   ├── flag_aggregator.py         # Multi-objective flag unification & review workflow
-│   ├── reporting.py               # Audit report & export formatting
-│   └── app.py                     # Main Streamlit dashboard
-├── pages/
-│   ├── 1_Project_Records.py       # Record search, filtering, and deep dive
-│   ├── 2_Cost_Analysis.py         # Objective 1 peer distribution and box plots
-│   ├── 3_Duplicate_Detection.py   # Objective 2 duplicate pairs & match evidence
-│   ├── 4_Timeline_Analysis.py     # Objective 3 chronological validation & histograms
-│   ├── 5_AI_Anomaly_Explorer.py   # Objective 4 Isolation Forest score explorer
-│   └── 6_Reports_Export.py        # Filtered CSV and markdown report exports
-├── tests/
-│   ├── conftest.py
-│   ├── test_data_cleaning.py
-│   ├── test_cost_checks.py
-│   ├── test_duplicate_checks.py
-│   ├── test_timeline_checks.py
-│   ├── test_anomaly_model.py
-│   └── test_pipeline.py
-├── data_dictionary.md             # Detailed canonical schema and field requirements
-├── pytest.ini                     # Pytest configuration
-├── requirements.txt               # Dependencies
+│   ├── app.py                        # Main entrypoint: demo login, sidebar upload/controls, Portfolio Overview
+│   ├── ui_theme.py                   # Shared dark navy CSS, st.logo, dataset banner, readiness warnings
+│   ├── assets/                       # logo.svg, parliament.jpg, emblem_of_india.svg
+│   ├── data_loader.py                # CSV ingestion, leading-zero preservation, header mapping
+│   ├── data_cleaning.py              # Validation, mixed date parsing, QA diagnostic report
+│   ├── features.py                   # Derived analytical features
+│   ├── cost_checks.py                # O1 cost anomaly detector
+│   ├── duplicate_checks.py           # O2 duplicate & heuristic fuzzy detector
+│   ├── timeline_checks.py            # O3 chronology & duration detector
+│   ├── anomaly_model.py              # O4 Isolation Forest detector
+│   ├── flag_aggregator.py            # Multi-objective flag aggregation & summary metrics
+│   ├── reporting.py                  # Export DataFrame & Markdown audit report generator
+│   ├── evaluate.py                   # Benchmark evaluation CLI (confusion matrix, precision, recall, F1)
+│   └── pages/                        # Canonical Streamlit multipage directory
+│       ├── 1_Project_Records.py      # Record search, filters & unified Quick Finding Inspector
+│       ├── 2_Cost_Analysis.py        # O1 cost distribution & top anomalies table
+│       ├── 3_Duplicate_Detection.py  # O2 candidate pairs & side-by-side comparison
+│       ├── 4_Timeline_Analysis.py    # O3 timeline KPIs, histograms & chronology inspector
+│       ├── 5_AI_Anomaly_Explorer.py  # O4 Isolation Forest score distribution & ranked table
+│       └── 6_Reports_Export.py       # Scoped CSV & Markdown audit report downloads
+├── tests/                            # Pytest suite (unit, integration, evaluation & AppTest smoke tests)
+├── data_dictionary.md                # Canonical schema & graceful-degradation specification
+├── pytest.ini                        # Pytest config
+├── requirements.txt                  # Core Python dependencies
 └── README.md
 ```
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
-### 1. Activate Environment & Install Dependencies
-```bash
-# Python 3.11+ is recommended
+### 1. Environment & Dependencies
+```powershell
 python -m venv .venv
-.\.venv\Scripts\activate   # Windows
+.\.venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 2. Run Test Suite
-```bash
+### 2. Run Full Test Suite (Unit, Pipeline, Evaluation & AppTest)
+```powershell
 .\.venv\Scripts\pytest -v
 ```
 
-### 3. Launch Interactive Streamlit Dashboard
-```bash
+### 3. Run Standalone Synthetic Benchmark Evaluation
+```powershell
+.\.venv\Scripts\python.exe -m src.evaluate
+```
+
+### 4. Launch Local Streamlit Application
+```powershell
 .\.venv\Scripts\streamlit run src/app.py
 ```
+- Uses a **Demo Login** flow (`Demo Login` or `Demo Admin Login`) with no external identity provider or stored credentials.
+- Switch between `Synthetic Demo Benchmark` (`data/synthetic_demo.csv`) and `Upload Custom CSV` in the Dashboard sidebar.
 
 ---
 
-## ⚖️ Ethical & Non-Fraud Disclaimer
-Flagged records indicate statistical anomalies, data entry inconsistencies, or candidate duplicate entries requiring **administrative review**.
-An anomaly flag **does not constitute evidence or proof of corruption, fraud, or wrongdoing**. Legitimate factors such as rough terrain, emergency tenders, price escalation, or revisions naturally cause cost and timeline variance.
+## Verified Benchmark Evaluation (`data/synthetic_demo.csv`, n=30)
+
+Evaluated strictly against separate ground-truth labels in `data/synthetic_ground_truth.csv` (`contamination=0.10`, `random_state=42`):
+
+| Module | TP | FP | FN | TN | Precision | Recall | F1-Score |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **O1: Cost Anomalies** | 2 | 0 | 0 | 28 | 1.0000 | 1.0000 | 1.0000 |
+| **O2: Duplicate (Record-Level)** | 5 | 0 | 0 | 25 | 1.0000 | 1.0000 | 1.0000 |
+| **O3: Timeline Anomalies** | 3 | 0 | 0 | 27 | 1.0000 | 1.0000 | 1.0000 |
+| **O4: Isolation Forest** | 3 | 0 | 1 | 26 | 1.0000 | 0.7500 | 0.8571 |
+| **Combined System** | 10 | 0 | 0 | 20 | 1.0000 | 1.0000 | 1.0000 |
+
+- **Phase 2 vs Phase 3 Improvement**: Eliminated **21 duplicate detection false positives** across distinct wards/localities (reducing O2 flagged records from `26/30` with `39` pairs down to `5/30` with `4` pairs, and total unique flagged records from `29/30` down to `10/30`).
+- **O4 Contamination Note**: Because `contamination=0.10` selects the top 10% (`3` of `30`) scores, 1 of the 4 extreme multivariate benchmark records is outside the 3-record cutoff (`Recall = 0.75`).
+
+---
+
+## Known Limitations & Disclaimers
+
+- **Demo Authentication Only**: The login page is a UI prototype gate and does not provide production authentication or role-based security.
+- **Unlabeled Real Datasets**: Uploaded real MPLADS CSV files lack verified ground-truth labels; the app reports algorithmic screening findings rather than validated accuracy metrics.
+- **Optional Field Availability**: Public MPLADS exports frequently omit physical quantities, expected deadlines, or completion dates for ongoing works; missing-field readiness warnings are surfaced per objective without fabricating missing data.
+- **Non-Fraud Notice**: An anomaly flag, heuristic match score, or Isolation Forest priority rank does **not** prove corruption, fraud, or legal non-compliance; all flagged records require human administrative verification.

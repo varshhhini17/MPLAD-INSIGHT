@@ -50,6 +50,8 @@ DEFAULT_HEADER_MAPPINGS: Dict[str, str] = {
     # project_id
     "project_id": "project_id",
     "project id": "project_id",
+    "project code": "project_id",
+    "project_code": "project_id",
     "work_id": "project_id",
     "work id": "project_id",
     "id": "project_id",
@@ -140,6 +142,60 @@ DEFAULT_HEADER_MAPPINGS: Dict[str, str] = {
 }
 
 
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB upload size limit
+MAX_CSV_ROWS = 100_000
+
+
+def _sanitize_filename(raw_name: str) -> str:
+    """Extracts a safe basename without directory traversal segments."""
+    cleaned = Path(str(raw_name).replace("\\", "/")).name.strip()
+    return cleaned or "upload.csv"
+
+
+def _validate_csv_extension(file_name: str) -> None:
+    """Rejects explicit non-CSV file extensions."""
+    suffix = Path(file_name).suffix.lower()
+    if suffix and suffix != ".csv":
+        raise DataIngestionError(f"Unsupported file type '{suffix}'. Only .csv files are permitted.")
+
+
+def _get_stream_size(source: Any) -> Optional[int]:
+    """Determines byte length of a file-like upload stream safely."""
+    if hasattr(source, "size") and isinstance(getattr(source, "size"), int):
+        return int(source.size)
+    if hasattr(source, "getbuffer"):
+        try:
+            return int(len(source.getbuffer()))
+        except Exception:
+            pass
+    if hasattr(source, "seek") and hasattr(source, "tell"):
+        try:
+            cur = source.tell()
+            source.seek(0, 2)
+            end_pos = int(source.tell())
+            source.seek(cur)
+            return end_pos
+        except Exception:
+            pass
+    return None
+
+
+def _read_csv_with_fallback(source: Union[str, Path, Any]) -> pd.DataFrame:
+    """Reads CSV using UTF-8-SIG (strips Excel BOM) with Latin-1 fallback."""
+    last_exc: Exception | None = None
+    for enc in ("utf-8-sig", "latin-1"):
+        try:
+            if hasattr(source, "seek"):
+                source.seek(0)
+            return pd.read_csv(source, dtype=str, keep_default_na=False, encoding=enc)
+        except UnicodeDecodeError as exc:
+            last_exc = exc
+            continue
+    if last_exc is not None:
+        raise last_exc
+    return pd.read_csv(source, dtype=str, keep_default_na=False)
+
+
 def load_csv_data(
     source: Union[str, Path, Any],
     custom_mappings: Optional[Dict[str, str]] = None,
@@ -157,14 +213,18 @@ def load_csv_data(
     # 1. Inspect source & validate emptiness
     if isinstance(source, (str, Path)):
         file_path = Path(source)
-        file_name = file_path.name
+        file_name = _sanitize_filename(file_path.name)
+        _validate_csv_extension(file_name)
         if not file_path.exists():
             raise DataIngestionError(f"File not found at path: {source}")
-        if file_path.stat().st_size == 0:
+        file_size = file_path.stat().st_size
+        if file_size == 0:
             raise DataIngestionError("Provided CSV file is completely empty (0 bytes).")
+        if file_size > MAX_UPLOAD_BYTES:
+            raise DataIngestionError("Provided CSV file exceeds the 25 MB safety limit.")
         try:
             # Read all columns as string to preserve leading zeros and prevent silent float conversions
-            raw_df = pd.read_csv(source, dtype=str, keep_default_na=False)
+            raw_df = _read_csv_with_fallback(source)
         except Exception as exc:
             raise DataIngestionError(f"Malformed CSV file could not be parsed: {str(exc)}") from exc
     elif isinstance(source, StringIO):
@@ -172,6 +232,8 @@ def load_csv_data(
         content = source.getvalue().strip()
         if not content:
             raise DataIngestionError("Provided CSV content is empty.")
+        if len(source.getvalue().encode("utf-8", errors="ignore")) > MAX_UPLOAD_BYTES:
+            raise DataIngestionError("Provided CSV content exceeds the 25 MB safety limit.")
         source.seek(0)
         try:
             raw_df = pd.read_csv(source, dtype=str, keep_default_na=False)
@@ -179,13 +241,15 @@ def load_csv_data(
             raise DataIngestionError(f"Malformed CSV buffer could not be parsed: {str(exc)}") from exc
     else:
         # Buffer-like (e.g. Streamlit UploadedFile)
-        file_name = getattr(source, "name", "upload.csv")
+        file_name = _sanitize_filename(getattr(source, "name", "upload.csv"))
+        _validate_csv_extension(file_name)
         try:
-            # Check length if possible
-            if hasattr(source, "size") and source.size == 0:
+            stream_size = _get_stream_size(source)
+            if stream_size == 0:
                 raise DataIngestionError("Uploaded CSV file is completely empty (0 bytes).")
-            # If buffer has read method, check emptiness safely
-            raw_df = pd.read_csv(source, dtype=str, keep_default_na=False)
+            if stream_size is not None and stream_size > MAX_UPLOAD_BYTES:
+                raise DataIngestionError("Uploaded CSV file exceeds the 25 MB safety limit.")
+            raw_df = _read_csv_with_fallback(source)
         except DataIngestionError:
             raise
         except Exception as exc:
@@ -193,6 +257,8 @@ def load_csv_data(
 
     if len(raw_df) == 0:
         raise DataIngestionError("CSV file contains headers but no data rows.")
+    if len(raw_df) > MAX_CSV_ROWS:
+        raise DataIngestionError(f"CSV file contains {len(raw_df):,} rows, exceeding the {MAX_CSV_ROWS:,}-row safety limit.")
 
     # 2. Normalize raw column names (strip whitespace and collapse spaces)
     normalized_source_cols: Dict[str, str] = {}
